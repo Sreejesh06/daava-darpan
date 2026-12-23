@@ -91,29 +91,18 @@ class PatramBackend:
         """Run greedy decoding on the page image and return only the newly generated text."""
         with Image.open(image) as img:
             rgb = img.convert("RGB")
+        # Same call sequence as the model card's examples/hf_examples.py: the chat template writes
+        # the image placeholder, and the processor pairs it with the pixels.
         messages = [
-            {
-                "role": "user",
-                "content": [
-                    {"type": "image", "image": rgb},
-                    {"type": "text", "text": prompt},
-                ],
-            }
+            {"role": "user", "content": [{"type": "image"}, {"type": "text", "text": prompt}]}
         ]
-        inputs = self._processor.apply_chat_template(
-            messages,
-            add_generation_prompt=True,
-            tokenize=True,
-            return_dict=True,
-            return_tensors="pt",
+        text = self._processor.tokenizer.apply_chat_template(
+            messages, tokenize=False, add_generation_prompt=True
         )
+        inputs = self._processor(text=text, images=[rgb], return_tensors="pt")
+        # T4 GPUs have no bfloat16, so the 4-bit model computes in float16 and pixels must match.
         inputs = inputs.to(self._model.device, dtype=self._torch.float16)
         with self._torch.inference_mode():
-            generated = self._model.generate(
-                **inputs,
-                do_sample=False,
-                max_new_tokens=1024,
-            )
-        prompt_len = inputs["input_ids"].shape[1]
-        new_tokens = generated[:, prompt_len:]
-        return self._processor.batch_decode(new_tokens, skip_special_tokens=True)[0].strip()
+            generated = self._model.generate(**inputs, do_sample=False, max_new_tokens=1024)
+        new_tokens = generated[:, inputs["input_ids"].shape[1] :]
+        return self._processor.post_process_image_text_to_text(new_tokens)[0].strip()

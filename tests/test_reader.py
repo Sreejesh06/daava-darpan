@@ -466,11 +466,19 @@ def test_patram_backend_uses_float16_for_model_and_inputs(
         def from_pretrained(cls, _model_id: str, **_kwargs: object) -> FakeProcessor:
             return cls()
 
-        def apply_chat_template(self, *_args: object, **_kwargs: object) -> FakeInputs:
+        class tokenizer:  # noqa: N801 - mirrors the attribute name on real processors
+            @staticmethod
+            def apply_chat_template(messages: list, **kwargs: object) -> str:
+                recorded["messages"] = messages
+                assert kwargs == {"tokenize": False, "add_generation_prompt": True}
+                return "<chat text>"
+
+        def __call__(self, *, text: str, images: list, return_tensors: str) -> FakeInputs:
+            recorded["processor_call"] = (text, len(images), return_tensors)
             return FakeInputs({"input_ids": FakeTensor((1, 3))})
 
-        def batch_decode(self, _tokens: object, **_kwargs: object) -> list[str]:
-            return ['{"total": "100"}']
+        def post_process_image_text_to_text(self, _tokens: object) -> list[str]:
+            return [' {"total": "100"} ']
 
     class FakeAutoModel:
         @classmethod
@@ -500,6 +508,8 @@ def test_patram_backend_uses_float16_for_model_and_inputs(
     assert out == '{"total": "100"}'
     assert recorded["from_pretrained_kwargs"]["torch_dtype"] == "fake-fp16"
     assert recorded["to_args"] == ("cuda:0", "fake-fp16")
+    assert recorded["processor_call"] == ("<chat text>", 1, "pt")
+    assert recorded["messages"][0]["content"][0] == {"type": "image"}
 
 
 def test_patram_backend_raises_import_error_without_transformers(
