@@ -796,3 +796,17 @@ def test_unreadable_negative_when_all_accept() -> None:
         bill_lines=[BillLine("Room", _val("3000", "s1", Status.ACCEPT))],
     )
     assert check_unreadable([page], _policy()) == []
+
+
+def test_transfusion_bill_is_treatment_not_investigation_only():
+    bill = PageReading(
+        page_id="p2",
+        kind=DocKind.BILL,
+        fields={},
+        bill_lines=[
+            BillLine("Room Charges (General Ward, 2 days)", _val("2000")),
+            BillLine("Blood Transfusion (2 units)", _val("3000")),
+            BillLine("Complete Blood Count", _val("400")),
+        ],
+    )
+    assert check_investigation_only([bill], _policy()) == []

@@ -1,0 +1,51 @@
+"""Whole pipeline on generated packs, replaying recordings that answer exactly what the page says.
+
+With a perfect reader, clean packs must raise no flag and every planted issue must be caught.
+A failure here means the generator, reader, rules and evaluator disagree with each other.
+"""
+
+import json
+from pathlib import Path
+
+from daava_darpan.evaluate import evaluate
+from daava_darpan.reader import GatedReader, RecordingStore, ReplayBackend
+from daava_darpan.reader.prompts import prompts_for
+from daava_darpan.schema import DocKind, load_manifest, load_truth
+from daava_darpan.synth import generate
+
+
+def _write_oracle_recordings(packs: Path, store: RecordingStore) -> None:
+    for pack_dir in sorted(p for p in packs.iterdir() if p.is_dir()):
+        manifest = load_manifest(pack_dir / "pack.json")
+        truth = load_truth(pack_dir / "truth.json")
+        for page in manifest.pages:
+            fields = truth.pages[page.page_id]
+            history = truth.history_lines.get(page.page_id, [])
+            bill = truth.bill_lines.get(page.page_id, [])
+            read_a: dict = dict(fields)
+            lines = [f"{k}: {v}" for k, v in fields.items()]
+            if page.kind is DocKind.DISCHARGE_SUMMARY:
+                read_a["history_lines"] = history
+                lines += [f"history: {h}" for h in history]
+            if page.kind is DocKind.BILL:
+                read_a["bill_lines"] = [{"description": d, "amount": a} for d, a in bill]
+                lines += [f"item: {d} | {a}" for d, a in bill]
+            spec_a, spec_b = prompts_for(page.kind)
+            image = pack_dir / page.image
+            store.put(image, spec_a.prompt_id, json.dumps(read_a))
+            store.put(image, spec_b.prompt_id, "\n".join(lines))
+
+
+def test_perfect_reader_catches_every_planted_issue_and_nothing_else(tmp_path):
+    packs = tmp_path / "packs"
+    generate(packs, n=24, seed=7)
+    store = RecordingStore(tmp_path / "oracle.jsonl")
+    _write_oracle_recordings(packs, store)
+
+    metrics = evaluate(packs, GatedReader(ReplayBackend(store)), n_boot=200)
+    overall = metrics["overall"]
+
+    assert overall["issue_recall"]["value"] == 1.0
+    assert overall["false_flag_pack_rate"]["value"] == 0.0
+    assert overall["wrong_among_accepted"]["value"] == 0.0
+    assert overall["coverage"]["value"] == 1.0

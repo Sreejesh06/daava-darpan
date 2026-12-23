@@ -19,7 +19,7 @@ _DIAGNOSTIC_OR_STAY_RE = re.compile(
 )
 _TREATMENT_RE = re.compile(
     r"\b(?:surger(?:y|ies)|procedures?|ot|operations?|pharmacy|medicines?|drugs?|"
-    r"injections?|implants?|therap(?:y|ies)|dialysis|chemotherapy|icu)\b",
+    r"injections?|implants?|therap(?:y|ies)|dialysis|chemotherapy|icu|transfusions?|angioplasty|ptca|stents?)\b",
     re.IGNORECASE,
 )
 
