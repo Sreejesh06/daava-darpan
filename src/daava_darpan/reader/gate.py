@@ -11,7 +11,7 @@ from pathlib import Path
 from ..normalize import normalize_amount, normalize_date
 from ..schema import FIELDS, BillLine, DocKind, PageReading, Status, Value
 from .backends import Backend
-from .prompts import prompts_for
+from .prompts import BILL_ITEMS_LABEL, HISTORY_LABEL, LABELS, prompts_for
 
 _DATE_FIELDS = frozenset({"admission_date", "discharge_date", "bill_date", "prescription_date"})
 _AMOUNT_FIELDS = frozenset({"total", "room_rent_per_day"})
@@ -19,12 +19,64 @@ _YESNO_FIELDS = frozenset({"hospital_stamp", "doctor_signature"})
 
 _FENCE_RE = re.compile(r"```[a-zA-Z0-9_-]*")
 
+# Ways the model says it cannot read or find a value (Patram 1.5 can abstain in words).
+_NOT_READ = frozenset(
+    {
+        "unreadable", "null", "none", "n/a", "na", "-", "--", "not available", "not mentioned",
+        "not found", "not given", "not legible", "illegible", "unclear", "i don't know",
+        "i dont know", "i do not know",
+    }
+)  # fmt: skip
+_YES = frozenset({"yes", "present", "true", "available", "signed", "stamped", "yes, present"})
+_NO = frozenset({"no", "absent", "false", "not present", "missing", "no, absent"})
+_HISTORY = "history"
+_ITEMS = "items"
+
+
+def _canon(key: str) -> str:
+    """Letters and digits only, lower-case: "Admission Date" and "admission_date" match."""
+    return re.sub(r"[^a-z0-9]", "", key.casefold())
+
+
+def _key_map() -> dict[str, str]:
+    keys = {_canon(name): name for name in LABELS} | {_canon(lab): n for n, lab in LABELS.items()}
+    aliases = {
+        "date of admission": "admission_date",
+        "date of discharge": "discharge_date",
+        "final diagnosis": "diagnosis",
+        "onset": "onset",
+        "duration": "onset",
+        "hospital stamp": "hospital_stamp",
+        "hospital stamp present": "hospital_stamp",
+        "doctor signature": "doctor_signature",
+        "doctor signature present": "doctor_signature",
+        "total": "total",
+        "grand total": "total",
+        "net amount": "total",
+        "room rent": "room_rent_per_day",
+        "room days": "room_days",
+        HISTORY_LABEL: _HISTORY,
+        "history_lines": _HISTORY,
+        "past history": _HISTORY,
+        BILL_ITEMS_LABEL: _ITEMS,
+        "bill_lines": _ITEMS,
+        "bill items": _ITEMS,
+    }
+    return keys | {_canon(alias): target for alias, target in aliases.items()}
+
+
+_KEYS = _key_map()
+
+
+def _field_for(key: str) -> str | None:
+    return _KEYS.get(_canon(key))
+
 
 def _is_readable(raw: str | None) -> bool:
     if raw is None:
         return False
-    cleaned = raw.strip()
-    return bool(cleaned) and cleaned.casefold() not in {"unreadable", "null"}
+    cleaned = raw.strip().rstrip(".").strip()
+    return bool(cleaned) and cleaned.casefold() not in _NOT_READ
 
 
 def _normalize_text(raw: str) -> str:
@@ -34,9 +86,11 @@ def _normalize_text(raw: str) -> str:
 def _normalize_text_field(field_name: str, raw: str) -> tuple[str, str]:
     """Return (comparison_key, canonical_value) for non-date, non-amount readable fields."""
     if field_name in _YESNO_FIELDS:
-        folded = raw.strip().casefold()
-        if folded in {"yes", "no"}:
-            return folded, folded
+        folded = raw.strip().rstrip(".").casefold()
+        if folded in _YES:
+            return "yes", "yes"
+        if folded in _NO:
+            return "no", "no"
     return _normalize_text(raw), raw.strip()
 
 
@@ -84,6 +138,7 @@ def _parse_lines_read(
             continue
         key = key_part.strip().lstrip("-*• ").strip().lower()
         val = val_part.strip()
+        field = _field_for(key)
         if key == "history":
             if _is_readable(val):
                 history.append(val)
@@ -91,8 +146,8 @@ def _parse_lines_read(
             desc, pipe, amt = val.rpartition("|")
             if pipe:
                 items.append((desc.strip(), amt.strip()))
-        elif key in expected:
-            fields[key] = val
+        elif field in expected:
+            fields[field] = val
 
     return fields, history, items
 
@@ -173,6 +228,10 @@ def _gate_history(a_lines: list[str], b_lines: list[str], page_id: str) -> list[
     return gated
 
 
+_DESC_KEYS = ("description", "item", "particulars", "service", "name")
+_AMOUNT_KEYS = ("amount", "amountrs", "charges", "charge", "total", "cost")
+
+
 def _extract_a_bill_lines(a_raw_lines: object) -> list[tuple[str, str | None]]:
     if not isinstance(a_raw_lines, list):
         return []
@@ -180,9 +239,10 @@ def _extract_a_bill_lines(a_raw_lines: object) -> list[tuple[str, str | None]]:
     for entry in a_raw_lines:
         if not isinstance(entry, dict):
             continue
-        raw_desc = entry.get("description")
+        by_canon = {_canon(str(k)): v for k, v in entry.items()}
+        raw_desc = next((by_canon[k] for k in _DESC_KEYS if k in by_canon), None)
         desc = str(raw_desc).strip() if raw_desc is not None else ""
-        raw_amt = _coerce_scalar(entry.get("amount"))
+        raw_amt = _coerce_scalar(next((by_canon[k] for k in _AMOUNT_KEYS if k in by_canon), None))
         if not desc and not _is_readable(raw_amt):
             continue
         items.append((desc, raw_amt))
@@ -251,17 +311,22 @@ class GatedReader:
 
         expected = FIELDS[kind]
         parsed_a = _parse_json_read(raw_a)
+        a_by_field: dict[str, object] = {}
+        for key, value in (parsed_a or {}).items():
+            field = _field_for(str(key))
+            if field is not None and field not in a_by_field:
+                a_by_field[field] = value
         b_fields, b_history, b_items = _parse_lines_read(raw_b, expected)
 
         fields: dict[str, Value] = {}
         for name in expected:
-            val_a = _coerce_scalar(parsed_a.get(name)) if parsed_a is not None else None
+            val_a = _coerce_scalar(a_by_field.get(name))
             val_b = b_fields.get(name)
             fields[name] = _gate_field(name, val_a, val_b, page_id)
 
         history_lines: list[Value] = []
         if kind is DocKind.DISCHARGE_SUMMARY:
-            a_hist_raw = parsed_a.get("history_lines") if parsed_a is not None else None
+            a_hist_raw = a_by_field.get(_HISTORY)
             a_history = (
                 [item for item in a_hist_raw if isinstance(item, str)]
                 if isinstance(a_hist_raw, list)
@@ -271,7 +336,7 @@ class GatedReader:
 
         bill_lines: list[BillLine] = []
         if kind is DocKind.BILL:
-            a_bill_raw = parsed_a.get("bill_lines") if parsed_a is not None else None
+            a_bill_raw = a_by_field.get(_ITEMS)
             bill_lines = _gate_bill_lines(a_bill_raw, b_items, page_id)
 
         return PageReading(

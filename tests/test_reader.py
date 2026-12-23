@@ -22,7 +22,7 @@ from daava_darpan.reader import (
     ReplayBackend,
 )
 from daava_darpan.reader.gate import _gate_field
-from daava_darpan.reader.prompts import prompts_for
+from daava_darpan.reader.prompts import LABELS, prompts_for
 from daava_darpan.schema import FIELDS, DocKind, Status
 
 
@@ -47,12 +47,13 @@ def _make_image(tmp_path: Path, name: str = "page.png", content: bytes = b"fake-
 def test_prompts_cover_every_kind_and_field() -> None:
     for kind in DocKind:
         prompt_a, prompt_b = prompts_for(kind)
-        assert prompt_a.prompt_id == f"{kind.value}.json.v1"
-        assert prompt_b.prompt_id == f"{kind.value}.lines.v1"
+        assert prompt_a.prompt_id == f"{kind.value}.json.v2"
+        assert prompt_b.prompt_id == f"{kind.value}.lines.v2"
         assert prompt_a.text != prompt_b.text
+        assert prompt_a.text.startswith("Extract the ") and prompt_a.text.endswith(" as JSON.")
         for field_name in FIELDS[kind]:
-            assert field_name in prompt_a.text
-            assert field_name in prompt_b.text
+            assert LABELS[field_name] in prompt_a.text
+            assert LABELS[field_name] in prompt_b.text
 
 
 def test_discharge_summary_agreement_disagreement_unreadable_and_history(tmp_path: Path) -> None:
@@ -88,8 +89,8 @@ def test_discharge_summary_agreement_disagreement_unreadable_and_history(tmp_pat
     reader = GatedReader(
         FakeBackend(
             {
-                "discharge_summary.json.v1": read_a,
-                "discharge_summary.lines.v1": read_b,
+                "discharge_summary.json.v2": read_a,
+                "discharge_summary.lines.v2": read_b,
             }
         )
     )
@@ -174,7 +175,7 @@ def test_bill_fenced_json_amounts_and_bill_lines(tmp_path: Path) -> None:
             "item: Pharmacy | 4600",
         ]
     )
-    reader = GatedReader(FakeBackend({"bill.json.v1": read_a, "bill.lines.v1": read_b}))
+    reader = GatedReader(FakeBackend({"bill.json.v2": read_a, "bill.lines.v2": read_b}))
     reading = reader.read(image, DocKind.BILL, "p2")
 
     assert reading.fields["total"].status is Status.ACCEPT
@@ -203,8 +204,8 @@ def test_garbage_json_causes_every_field_to_abstain(tmp_path: Path) -> None:
     reader = GatedReader(
         FakeBackend(
             {
-                "prescription.json.v1": "not json at all {broken",
-                "prescription.lines.v1": "prescription_date: 05/04/2025\ndoctor_signature: yes\n",
+                "prescription.json.v2": "not json at all {broken",
+                "prescription.lines.v2": "prescription_date: 05/04/2025\ndoctor_signature: yes\n",
             }
         )
     )
@@ -275,7 +276,7 @@ def test_unparseable_date_and_amount_never_accepted(tmp_path: Path) -> None:
     reader = GatedReader(
         FakeBackend(
             {
-                "bill.json.v1": json.dumps(
+                "bill.json.v2": json.dumps(
                     {
                         "bill_date": "12/04/2025",
                         "admission_date": "05/04/2025",
@@ -287,7 +288,7 @@ def test_unparseable_date_and_amount_never_accepted(tmp_path: Path) -> None:
                         "bill_lines": [{"description": "Misc", "amount": " 12.345 "}],
                     }
                 ),
-                "bill.lines.v1": "item: Misc | 12.345\n",
+                "bill.lines.v2": "item: Misc | 12.345\n",
             }
         )
     )
@@ -304,7 +305,7 @@ def test_bill_lines_paired_by_position_and_unparseable_fallback(tmp_path: Path) 
     swapped_reader = GatedReader(
         FakeBackend(
             {
-                "bill.json.v1": json.dumps(
+                "bill.json.v2": json.dumps(
                     {
                         "bill_lines": [
                             {"description": "Room", "amount": "5000"},
@@ -312,7 +313,7 @@ def test_bill_lines_paired_by_position_and_unparseable_fallback(tmp_path: Path) 
                         ]
                     }
                 ),
-                "bill.lines.v1": "\n".join(
+                "bill.lines.v2": "\n".join(
                     [
                         "item: Room | 2000",
                         "item: Surgery | 5000",
@@ -335,8 +336,8 @@ def test_bill_lines_paired_by_position_and_unparseable_fallback(tmp_path: Path) 
     bad_a_reader = GatedReader(
         FakeBackend(
             {
-                "bill.json.v1": "not json {broken",
-                "bill.lines.v1": "item: Room | 5000\nitem: Lab | 1,200.50\n",
+                "bill.json.v2": "not json {broken",
+                "bill.lines.v2": "item: Room | 5000\nitem: Lab | 1,200.50\n",
             }
         )
     )
@@ -350,10 +351,10 @@ def test_bill_lines_paired_by_position_and_unparseable_fallback(tmp_path: Path) 
     bad_b_reader = GatedReader(
         FakeBackend(
             {
-                "bill.json.v1": json.dumps(
+                "bill.json.v2": json.dumps(
                     {"bill_lines": [{"description": "Room", "amount": "5000"}]}
                 ),
-                "bill.lines.v1": "unparseable output without items",
+                "bill.lines.v2": "unparseable output without items",
             }
         )
     )
@@ -370,10 +371,10 @@ def test_recording_store_missing_roundtrip_and_last_write_wins(tmp_path: Path) -
 
     # Missing file loads cleanly as an empty store.
     empty_store = RecordingStore(store_path)
-    assert empty_store.get(image, "bill.json.v1", prompt_text) is None
+    assert empty_store.get(image, "bill.json.v2", prompt_text) is None
 
-    empty_store.put(image, "bill.json.v1", prompt_text, '{"total": "100"}')
-    empty_store.put(image, "bill.json.v1", prompt_text, '{"total": "200"}')
+    empty_store.put(image, "bill.json.v2", prompt_text, '{"total": "100"}')
+    empty_store.put(image, "bill.json.v2", prompt_text, '{"total": "200"}')
 
     # Verify JSONL schema on disk.
     lines = [json.loads(line) for line in store_path.read_text(encoding="utf-8").splitlines()]
@@ -381,54 +382,54 @@ def test_recording_store_missing_roundtrip_and_last_write_wins(tmp_path: Path) -
     expected_prompt_sha = hashlib.sha256(prompt_text.encode("utf-8")).hexdigest()[:12]
     assert len(lines) == 2
     assert lines[0] == {
-        "key": f"{expected_sha}:bill.json.v1:{expected_prompt_sha}",
-        "prompt_id": "bill.json.v1",
+        "key": f"{expected_sha}:bill.json.v2:{expected_prompt_sha}",
+        "prompt_id": "bill.json.v2",
         "prompt_sha256": expected_prompt_sha,
         "image_sha256": expected_sha,
         "output": '{"total": "100"}',
     }
 
     # In-memory and reloaded stores both return the last write.
-    assert empty_store.get(image, "bill.json.v1", prompt_text) == '{"total": "200"}'
+    assert empty_store.get(image, "bill.json.v2", prompt_text) == '{"total": "200"}'
     reloaded = RecordingStore(store_path)
-    assert reloaded.get(image, "bill.json.v1", prompt_text) == '{"total": "200"}'
+    assert reloaded.get(image, "bill.json.v2", prompt_text) == '{"total": "200"}'
 
 
 def test_replay_backend_hits_and_misses_including_prompt_text(tmp_path: Path) -> None:
     store = RecordingStore(tmp_path / "store.jsonl")
     image = _make_image(tmp_path)
-    store.put(image, "prescription.json.v1", "prompt v1", '{"doctor_signature": "yes"}')
+    store.put(image, "prescription.json.v2", "prompt v1", '{"doctor_signature": "yes"}')
 
     replay = ReplayBackend(store)
-    result = replay.generate(image, "prescription.json.v1", "prompt v1")
+    result = replay.generate(image, "prescription.json.v2", "prompt v1")
     assert result == '{"doctor_signature": "yes"}'
 
     with pytest.raises(MissingRecording) as exc_info:
-        replay.generate(image, "prescription.lines.v1", "prompt v1")
+        replay.generate(image, "prescription.lines.v2", "prompt v1")
     assert isinstance(exc_info.value, KeyError)
     assert exc_info.value.image == image
-    assert exc_info.value.prompt_id == "prescription.lines.v1"
+    assert exc_info.value.prompt_id == "prescription.lines.v2"
 
     # Same image and prompt_id with different prompt text must miss instead of replaying stale data.
     with pytest.raises(MissingRecording):
-        replay.generate(image, "prescription.json.v1", "prompt v2")
+        replay.generate(image, "prescription.json.v2", "prompt v2")
 
 
 def test_recording_backend_calls_inner_once(tmp_path: Path) -> None:
     store_path = tmp_path / "recorded.jsonl"
     image = _make_image(tmp_path)
-    inner = FakeBackend({"prescription.json.v1": '{"doctor_signature": "yes"}'})
+    inner = FakeBackend({"prescription.json.v2": '{"doctor_signature": "yes"}'})
 
     recorder = RecordingBackend(inner, RecordingStore(store_path))
-    first = recorder.generate(image, "prescription.json.v1", "prompt text")
-    second = recorder.generate(image, "prescription.json.v1", "prompt text")
+    first = recorder.generate(image, "prescription.json.v2", "prompt text")
+    second = recorder.generate(image, "prescription.json.v2", "prompt text")
 
     assert first == second == '{"doctor_signature": "yes"}'
     assert len(inner.calls) == 1
 
     # Fresh ReplayBackend over the same file reproduces the recorded output without inner.
     replayed = ReplayBackend(RecordingStore(store_path)).generate(
-        image, "prescription.json.v1", "prompt text"
+        image, "prescription.json.v2", "prompt text"
     )
     assert replayed == '{"doctor_signature": "yes"}'
 
@@ -503,7 +504,7 @@ def test_patram_backend_uses_float16_for_model_and_inputs(
     monkeypatch.setitem(sys.modules, "transformers", fake_transformers)
 
     backend = PatramBackend(quantize_4bit=True)
-    out = backend.generate(image, "bill.json.v1", "read bill")
+    out = backend.generate(image, "bill.json.v2", "read bill")
 
     assert out == '{"total": "100"}'
     assert recorded["from_pretrained_kwargs"]["torch_dtype"] == "fake-fp16"
@@ -518,3 +519,64 @@ def test_patram_backend_raises_import_error_without_transformers(
     monkeypatch.setitem(sys.modules, "transformers", None)
     with pytest.raises(ImportError):
         PatramBackend()
+
+
+def test_reads_patram_style_keys_abstentions_and_presence_words(tmp_path: Path) -> None:
+    image = _make_image(tmp_path)
+    read_a = json.dumps(
+        {
+            "Patient Name": "Priya Specimen",
+            "Date of Admission": "06/10/2026",
+            "Discharge Date": "08/10/2026",
+            "Diagnosis": "Acute Appendicitis",
+            "Duration of Symptoms": "3 days",
+            "Hospital Stamp Present": "Present",
+            "Doctor Signature Present": "I don't know",
+            "Past History Lines": ["Nil significant past medical history."],
+        }
+    )
+    read_b = (
+        "Patient name: Priya Specimen\n"
+        "Admission date: 06/10/2026\n"
+        "Discharge date: 08/10/2026\n"
+        "Diagnosis: Acute appendicitis\n"
+        "Duration of symptoms: 3 days\n"
+        "Hospital stamp present (yes or no): yes\n"
+        "Doctor signature present (yes or no): yes\n"
+        "history: Nil significant past medical history.\n"
+    )
+    reader = GatedReader(
+        FakeBackend({"discharge_summary.json.v2": read_a, "discharge_summary.lines.v2": read_b})
+    )
+    page = reader.read(image, DocKind.DISCHARGE_SUMMARY, "p1")
+
+    assert all(
+        page.fields[name].status is Status.ACCEPT
+        for name in ("patient_name", "admission_date", "discharge_date", "diagnosis", "onset")
+    )
+    assert page.fields["hospital_stamp"].text == "yes"
+    assert page.fields["hospital_stamp"].status is Status.ACCEPT
+    assert page.fields["doctor_signature"].status is Status.ABSTAIN
+    assert [line.status for line in page.history_lines] == [Status.ACCEPT]
+
+
+def test_bill_items_with_model_chosen_keys(tmp_path: Path) -> None:
+    image = _make_image(tmp_path)
+    read_a = json.dumps(
+        {
+            "Total Amount": "Rs. 7,500/- only",
+            "Bill Items": [
+                {"Particulars": "Room Charges", "Amount (Rs)": "5,000.00"},
+                {"Particulars": "Surgery", "Amount (Rs)": "2,500"},
+            ],
+        }
+    )
+    read_b = "Total amount: 7500\nitem: Room Charges | 5000\nitem: Surgery | 2500\n"
+    reader = GatedReader(FakeBackend({"bill.json.v2": read_a, "bill.lines.v2": read_b}))
+    page = reader.read(image, DocKind.BILL, "p2")
+
+    assert (page.fields["total"].text, page.fields["total"].status) == ("7500", Status.ACCEPT)
+    assert [(b.description, b.amount.text, b.amount.status) for b in page.bill_lines] == [
+        ("Room Charges", "5000", Status.ACCEPT),
+        ("Surgery", "2500", Status.ACCEPT),
+    ]

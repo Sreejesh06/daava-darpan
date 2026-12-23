@@ -1,4 +1,9 @@
-"""Dual independent prompts built from schema.FIELDS for each document kind."""
+"""Two independent prompts per document kind, phrased the way Patram 1.5 was tuned to be asked.
+
+Read A uses the model card's key-value template ("Extract the {fields} as JSON."). Read B asks the
+same thing as a plain question with `label: value` lines, so the two reads share no wording beyond
+the field labels.
+"""
 
 from __future__ import annotations
 
@@ -6,11 +11,23 @@ from dataclasses import dataclass
 
 from ..schema import FIELDS, DocKind
 
-_KIND_LABELS: dict[DocKind, str] = {
-    DocKind.DISCHARGE_SUMMARY: "discharge summary",
-    DocKind.BILL: "hospital bill",
-    DocKind.PRESCRIPTION: "prescription",
+# What each field is called when asking the model; the parser maps these labels back to fields.
+LABELS: dict[str, str] = {
+    "patient_name": "patient name",
+    "admission_date": "admission date",
+    "discharge_date": "discharge date",
+    "diagnosis": "diagnosis",
+    "onset": "duration of symptoms",
+    "hospital_stamp": "hospital stamp present (yes or no)",
+    "doctor_signature": "doctor signature present (yes or no)",
+    "bill_date": "bill date",
+    "total": "total amount",
+    "room_rent_per_day": "room rent per day",
+    "room_days": "number of room days",
+    "prescription_date": "prescription date",
 }
+HISTORY_LABEL = "past history lines"
+BILL_ITEMS_LABEL = "bill items with description and amount"
 
 
 @dataclass(frozen=True)
@@ -21,58 +38,32 @@ class PromptSpec:
     text: str
 
 
-def _json_prompt(kind: DocKind) -> PromptSpec:
-    fields = FIELDS[kind]
-    label = _KIND_LABELS[kind]
-    field_names = ", ".join(f'"{name}"' for name in fields)
-    extras: list[str] = []
+def _labels(kind: DocKind) -> list[str]:
+    labels = [LABELS[name] for name in FIELDS[kind]]
     if kind is DocKind.DISCHARGE_SUMMARY:
-        extras.append(
-            'Also include "history_lines": a JSON list of verbatim lines under past history, '
-            "H/o, or known case of (empty list if none)."
-        )
+        labels.append(HISTORY_LABEL)
     elif kind is DocKind.BILL:
-        extras.append(
-            'Also include "bill_lines": a JSON list of {"description": string, "amount": string} '
-            "objects for each charge line (empty list if none)."
-        )
-    extra_block = ("\n" + "\n".join(extras)) if extras else ""
-    text = (
-        f"Read this {label} page and return one JSON object only.\n"
-        f"Include exactly these keys: {field_names}. Each value must be a string or null."
-        f"{extra_block}\n"
-        "Format dates as DD/MM/YYYY, amounts as whole rupees using digits only, "
-        'and stamp/signature fields as "yes" or "no".\n'
-        "Use null when the text cannot be read. Never guess."
-    )
-    return PromptSpec(prompt_id=f"{kind.value}.json.v1", text=text)
+        labels.append(BILL_ITEMS_LABEL)
+    return labels
 
 
-def _lines_prompt(kind: DocKind) -> PromptSpec:
-    fields = FIELDS[kind]
-    label = _KIND_LABELS[kind]
-    template_lines = "\n".join(f"{name}: <value>" for name in fields)
-    extras: list[str] = []
+def _key_value_prompt(kind: DocKind) -> PromptSpec:
+    *rest, last = _labels(kind)
+    text = f"Extract the {', '.join(rest)} and {last} as JSON."
+    return PromptSpec(prompt_id=f"{kind.value}.json.v2", text=text)
+
+
+def _question_prompt(kind: DocKind) -> PromptSpec:
+    asked = ", ".join(LABELS[name] for name in FIELDS[kind])
+    text = f"What are the {asked} on this page? Answer one per line as label: value."
     if kind is DocKind.DISCHARGE_SUMMARY:
-        extras.append(
-            "For each verbatim line under past medical history, H/o, or known case of, "
-            "add a line: history: <exact line>"
-        )
+        text += " Then write each past history line as history: <the line as written>."
     elif kind is DocKind.BILL:
-        extras.append("For each billed line item, add a line: item: <description> | <amount>")
-    extra_block = ("\n" + "\n".join(extras)) if extras else ""
-    text = (
-        f"Transcribe the requested values from this {label} image as plain `field_name: value` "
-        "lines, one per line:\n"
-        f"{template_lines}"
-        f"{extra_block}\n"
-        "Write dates as DD/MM/YYYY, amounts as whole-rupee digits only, "
-        "and stamp or signature presence as yes or no.\n"
-        "Write UNREADABLE whenever a value is illegible or absent. Do not guess."
-    )
-    return PromptSpec(prompt_id=f"{kind.value}.lines.v1", text=text)
+        text += " Then write each bill item as item: <description> | <amount>."
+    text += " If a value cannot be read, write unreadable instead of guessing."
+    return PromptSpec(prompt_id=f"{kind.value}.lines.v2", text=text)
 
 
 def prompts_for(kind: DocKind) -> tuple[PromptSpec, PromptSpec]:
     """Return the (read_a_json, read_b_lines) prompt pair for a document kind."""
-    return _json_prompt(kind), _lines_prompt(kind)
+    return _key_value_prompt(kind), _question_prompt(kind)
