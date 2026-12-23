@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 from typing import Protocol
 
@@ -51,9 +52,14 @@ class RecordingBackend:
         cached = self._store.get(image, prompt_id, prompt)
         if cached is not None:
             return cached
+        start = time.perf_counter()
         output = self._inner.generate(image, prompt_id, prompt)
-        self._store.put(image, prompt_id, prompt, output)
+        self._store.put(image, prompt_id, prompt, output, seconds=time.perf_counter() - start)
         return output
+
+
+# nf4 and int8 fit one 16 GB T4; fp16 needs about 16 GB of weights, so spread it over two.
+QUANTS = ("nf4", "int8", "fp16")
 
 
 class PatramBackend:
@@ -62,8 +68,10 @@ class PatramBackend:
     def __init__(
         self,
         model_id: str = "bharatgenai/Patram1.5-7B",
-        quantize_4bit: bool = True,
+        quant: str = "nf4",
     ) -> None:
+        if quant not in QUANTS:
+            raise ValueError(f"quant must be one of {QUANTS}, got {quant!r}")
         # Lazy import so replay and tests run without GPU/ML dependencies installed.
         import torch
         from transformers import (
@@ -79,12 +87,14 @@ class PatramBackend:
             "device_map": "auto",
             "torch_dtype": torch.float16,
         }
-        if quantize_4bit:
+        if quant == "nf4":
             model_kwargs["quantization_config"] = BitsAndBytesConfig(
                 load_in_4bit=True,
                 bnb_4bit_compute_dtype=torch.float16,
                 bnb_4bit_quant_type="nf4",
             )
+        elif quant == "int8":
+            model_kwargs["quantization_config"] = BitsAndBytesConfig(load_in_8bit=True)
         self._model = AutoModelForImageTextToText.from_pretrained(model_id, **model_kwargs)
 
     def generate(self, image: Path, prompt_id: str, prompt: str) -> str:

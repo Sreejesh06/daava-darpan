@@ -503,7 +503,7 @@ def test_patram_backend_uses_float16_for_model_and_inputs(
     monkeypatch.setitem(sys.modules, "torch", fake_torch)
     monkeypatch.setitem(sys.modules, "transformers", fake_transformers)
 
-    backend = PatramBackend(quantize_4bit=True)
+    backend = PatramBackend(quant="nf4")
     out = backend.generate(image, "bill.json.v2", "read bill")
 
     assert out == '{"total": "100"}'

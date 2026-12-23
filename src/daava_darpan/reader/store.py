@@ -16,11 +16,17 @@ def _prompt_sha256(prompt: str) -> str:
 
 
 class RecordingStore:
-    """Append-only JSONL recording store where the last write for a key wins."""
+    """Append-only JSONL recording store where the last write for a key wins.
 
-    def __init__(self, path: Path) -> None:
+    `tag` names the model setup (e.g. "patram-nf4"). A store opened with a tag refuses a file
+    holding records made under another tag, so outputs of two setups are never mixed.
+    """
+
+    def __init__(self, path: Path, tag: str | None = None) -> None:
         self.path = Path(path)
+        self.tag = tag
         self._records: dict[str, str] = {}
+        self.seconds: list[float] = []
         self._load()
 
     def _load(self) -> None:
@@ -32,14 +38,24 @@ class RecordingStore:
                 if not stripped:
                     continue
                 entry = json.loads(stripped)
+                found = entry.get("tag")
+                if self.tag is not None and found is not None and found != self.tag:
+                    raise ValueError(
+                        f"{self.path} holds outputs recorded as {found!r}, not {self.tag!r};"
+                        " use a separate recordings file per model setup"
+                    )
                 self._records[entry["key"]] = entry["output"]
+                if entry.get("seconds") is not None:
+                    self.seconds.append(float(entry["seconds"]))
 
     def get(self, image: Path, prompt_id: str, prompt: str) -> str | None:
         """Return the stored raw output for an image, prompt id, and prompt text, or None."""
         key = f"{_image_sha256(image)}:{prompt_id}:{_prompt_sha256(prompt)}"
         return self._records.get(key)
 
-    def put(self, image: Path, prompt_id: str, prompt: str, output: str) -> None:
+    def put(
+        self, image: Path, prompt_id: str, prompt: str, output: str, seconds: float | None = None
+    ) -> None:
         """Append a raw model output for an image, prompt id, and prompt text to the store."""
         digest = _image_sha256(image)
         prompt_hash = _prompt_sha256(prompt)
@@ -51,6 +67,11 @@ class RecordingStore:
             "image_sha256": digest,
             "output": output,
         }
+        if self.tag is not None:
+            record["tag"] = self.tag
+        if seconds is not None:
+            record["seconds"] = round(seconds, 3)
+            self.seconds.append(seconds)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(record, ensure_ascii=False) + "\n")

@@ -618,9 +618,10 @@ def test_cli_replay_live_and_replay_miss(
     fake_reader_mod = types.ModuleType("daava_darpan.reader")
 
     class RecordingStore:
-        def __init__(self, path: Path) -> None:
+        def __init__(self, path: Path, tag: str | None = None) -> None:
             self.path = path
-            calls.append(f"store:{path}")
+            self.seconds: list[float] = []
+            calls.append(f"store:{path}:{tag}")
 
     class ReplayBackend:
         def __init__(self, store: RecordingStore) -> None:
@@ -628,8 +629,8 @@ def test_cli_replay_live_and_replay_miss(
             calls.append("replay")
 
     class PatramBackend:
-        def __init__(self) -> None:
-            calls.append("patram")
+        def __init__(self, quant: str) -> None:
+            calls.append(f"patram:{quant}")
 
     class RecordingBackend:
         def __init__(self, backend: PatramBackend, store: RecordingStore) -> None:
@@ -658,7 +659,7 @@ def test_cli_replay_live_and_replay_miss(
     # Default replay mode writes metrics.json and metrics.md and prints table.
     rc = ev.main(["--packs", str(packs_dir), "--recordings", str(rec_path), "--out", str(out_dir)])
     assert rc == 0
-    assert calls == [f"store:{rec_path}", "replay"]
+    assert calls == [f"store:{rec_path}:None", "replay"]
     captured = capsys.readouterr()
     assert "| Metric |" in captured.out
     assert "field_accuracy" in captured.out
@@ -682,7 +683,7 @@ def test_cli_replay_live_and_replay_miss(
         ]
     )
     assert rc == 0
-    assert calls == [f"store:{rec_path}", "patram", "recording"]
+    assert calls == [f"store:{rec_path}:patram-nf4", "patram:nf4", "recording"]
 
     # Replay miss exits non-zero with clear message naming image and prompt id.
     should_miss["flag"] = True

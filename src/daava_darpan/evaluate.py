@@ -338,6 +338,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--packs", type=Path, default=Path("data/packs"))
     parser.add_argument("--recordings", type=Path, default=Path("recordings/patram.jsonl"))
     parser.add_argument("--live", action="store_true", help="Run Patram live and record outputs.")
+    parser.add_argument(
+        "--quant", choices=("nf4", "int8", "fp16"), default="nf4", help="Weights for --live."
+    )
+    parser.add_argument(
+        "--gpu-usd-per-hour", type=float, default=None, help="GPU price, for cost per 1000 pages."
+    )
     parser.add_argument("--out", type=Path, default=Path("results"))
     args = parser.parse_args(argv)
 
@@ -350,9 +356,14 @@ def main(argv: list[str] | None = None) -> int:
         RecordingStore,
         ReplayBackend,
     )
+    from daava_darpan.speed import format_speed, speed_summary
 
-    store = RecordingStore(args.recordings)
-    backend = RecordingBackend(PatramBackend(), store) if args.live else ReplayBackend(store)
+    store = RecordingStore(args.recordings, tag=f"patram-{args.quant}" if args.live else None)
+    backend = (
+        RecordingBackend(PatramBackend(quant=args.quant), store)
+        if args.live
+        else ReplayBackend(store)
+    )
     reader = GatedReader(backend)
 
     try:
@@ -361,9 +372,12 @@ def main(argv: list[str] | None = None) -> int:
         print(_format_replay_miss(exc), file=sys.stderr)
         return 1
 
+    speed = speed_summary(store.seconds, args.gpu_usd_per_hour)
+    if speed is not None:
+        metrics["speed"] = speed
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "metrics.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
-    table = format_markdown(metrics)
+    table = format_markdown(metrics) + (format_speed(speed) if speed is not None else "")
     (args.out / "metrics.md").write_text(table, encoding="utf-8")
     print(table, end="")
     return 0

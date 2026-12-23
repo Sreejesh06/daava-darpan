@@ -21,7 +21,11 @@ src/daava_darpan/
   synth/        synthetic claim packs with planted issues and ground truth
   policy.py     policy schedule and clause loader
   pipeline.py   pack in, flags out
+  normalize.py  dates and rupee amounts, shared by the reader and the evaluator
+  evaluate.py   scores a run against ground truth, with bootstrap confidence intervals
+  speed.py      latency, pages per minute and cost per 1000 pages from recorded timings
 data/policies/  one YAML per policy UIN
+notebooks/      the live GPU run
 ```
 
 ## Development
@@ -30,6 +34,24 @@ data/policies/  one YAML per policy UIN
 uv sync
 uv run pytest -q
 uv run ruff check .
+```
+
+## Running Patram
+
+Each page is read twice with differently worded prompts. A value is accepted only when both reads
+agree; otherwise it is marked for review, or "could not read". Every raw model answer is saved
+with its timing, keyed by the page image and the exact prompt text, so a run can be replayed later
+without a GPU and gives the same numbers.
+
+Live run (GPU): open `notebooks/kaggle_live_run.ipynb` on Kaggle with two T4 GPUs and a
+Hugging Face token in the `HF_TOKEN` secret, from an account that has accepted the model's access
+conditions. It generates the packs, checks one pack first, runs the rest and bundles packs,
+recordings and results for download. To measure quantisation, list `nf4`, `int8` and `fp16`.
+
+Replay (CPU), from the downloaded bundle:
+
+```
+uv run python -m daava_darpan.evaluate --packs packs --recordings recordings/patram-nf4.jsonl --out results
 ```
 
 ## Data
