@@ -11,6 +11,7 @@ import pytest
 
 from daava_darpan import evaluate as ev
 from daava_darpan import pipeline, schema
+from daava_darpan.reader.backends import MissingRecording
 
 
 class FakeReader:
@@ -71,18 +72,12 @@ def _write_pack(
 
 
 def test_normalise_dates_amounts_yes_no_and_text() -> None:
-    for raw in (
-        "05/04/2024",
-        "5-4-2024",
-        "05.04.2024",
-        "5/4/24",
-        "2024-04-05",
-        "5 Apr 2024",
-        "5th April 2024",
-        "Apr 5, 2024",
-    ):
+    for raw in ("05/04/2024", "5-4-2024", "05.04.2024"):
         assert ev.normalise(raw) == "05/04/2024"
     assert ev.normalise("05/04/2024") != ev.normalise("04/05/2024")
+    # Two-digit years are never expanded.
+    assert ev.normalise("5/4/24") == "5/4/24"
+    assert ev.normalise("5/4/24") != "05/04/2024"
 
     for raw in (
         "45000",
@@ -94,8 +89,10 @@ def test_normalise_dates_amounts_yes_no_and_text() -> None:
         "0045000",
     ):
         assert ev.normalise(raw) == "45000"
-    assert ev.normalise("1,25,000.50") == "125000.5"
+    assert ev.normalise("1,25,000.50") == "125000.50"
+    assert ev.normalise("1200.5") == "1200.50"
     assert ev.normalise("1,25,000.50") != ev.normalise("125000")
+    assert ev.normalise("12.345") == "12.345"
     assert ev.normalise("10 days") == "10 days"
 
     for raw in ("yes", "YES.", "  Present ", "Signed", "stamped", "true"):
@@ -281,6 +278,7 @@ def test_bootstrap_ci_bounds_and_seed_determinism(
         "review_share",
         "abstain_share",
         "issue_recall",
+        "flag_precision",
         "false_flag_pack_rate",
         "cannot_read_rate",
     ):
@@ -401,6 +399,143 @@ def test_clean_pack_false_flags_and_cannot_read_rate(
     assert ov["false_flag_pack_rate"]["n"] == 3
     assert ov["cannot_read_rate"]["value"] == pytest.approx(1 / 3)
     assert ov["cannot_read_rate"]["n"] == 3
+
+
+def test_flag_precision_across_all_packs_and_markdown(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    truths = {
+        "dirty_pack": _write_pack(
+            tmp_path,
+            "dirty_pack",
+            "render",
+            [("p1", schema.DocKind.BILL, {"total": "10000", "hospital_stamp": "no"})],
+            issues=[schema.PlantedIssue(schema.FlagKind.MISSING_STAMP, "p1", "hospital_stamp")],
+        ),
+        "clean_pack": _write_pack(
+            tmp_path,
+            "clean_pack",
+            "render",
+            [("p1", schema.DocKind.BILL, {"total": "20000", "hospital_stamp": "yes"})],
+        ),
+    }
+
+    def mixed_flags_rule(
+        readings: list[schema.PageReading], _pol: schema.Policy
+    ) -> list[schema.Flag]:
+        if readings[0].fields["total"].text == "10000":
+            return [
+                schema.Flag(
+                    kind=schema.FlagKind.MISSING_STAMP,
+                    group=schema.Group.ASK_HOSPITAL,
+                    page_id="p1",
+                    field="hospital_stamp",
+                    evidence="no",
+                    reason="Stamp missing.",
+                ),
+                schema.Flag(
+                    kind=schema.FlagKind.DATE_MISMATCH,
+                    group=schema.Group.MISMATCH,
+                    page_id="p1",
+                    field="bill_date",
+                    evidence="x",
+                    reason="Spurious date mismatch.",
+                ),
+                schema.Flag(
+                    kind=schema.FlagKind.UNREADABLE,
+                    group=schema.Group.CANNOT_READ,
+                    page_id="p1",
+                    field="room_days",
+                    evidence="",
+                    reason="Unreadable.",
+                ),
+            ]
+        return [
+            schema.Flag(
+                kind=schema.FlagKind.MISSING_STAMP,
+                group=schema.Group.ASK_HOSPITAL,
+                page_id="p1",
+                field="hospital_stamp",
+                evidence="no",
+                reason="False alarm on clean pack.",
+            ),
+            schema.Flag(
+                kind=schema.FlagKind.UNREADABLE,
+                group=schema.Group.CANNOT_READ,
+                page_id="p1",
+                field="total",
+                evidence="",
+                reason="Unreadable.",
+            ),
+        ]
+
+    monkeypatch.setattr(pipeline, "ALL_RULES", [mixed_flags_rule])
+    res = ev.evaluate(tmp_path, FakeReader(truths), n_boot=200, seed=5)
+    prec = res["overall"]["flag_precision"]
+
+    # 3 non-CANNOT_READ flags across dirty + clean packs; 1 matches planted (kind, page_id).
+    assert prec["n"] == 3
+    assert prec["value"] == pytest.approx(1 / 3)
+    assert 0.0 <= prec["lo"] <= prec["value"] <= prec["hi"] <= 1.0
+    assert "| flag_precision |" in ev.format_markdown(res)
+
+
+def test_bootstrap_resamples_paired_photo_packs_by_base_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pipeline, "ALL_RULES", [])
+
+    paired_dir = tmp_path / "paired"
+    paired_truths: dict[str, schema.PackTruth] = {}
+    paired_overrides: dict[tuple[str, str, str], tuple[str | None, schema.Status]] = {}
+    for base in ("case_a", "case_b"):
+        paired_truths[base] = _write_pack(
+            paired_dir, base, "render", [("p1", schema.DocKind.BILL, {"total": "5000"})]
+        )
+        photo_id = f"{base}_photo"
+        paired_truths[photo_id] = _write_pack(
+            paired_dir, photo_id, "photo", [("p1", schema.DocKind.BILL, {"total": "5000"})]
+        )
+        paired_overrides[(photo_id, "p1", "total")] = ("9999", schema.Status.ACCEPT)
+
+    # Every base cluster has exactly 1/2 correct (render=1/1, _photo=0/1), so resampling by
+    # base id must yield 0.5 on every draw (lo == hi == 0.5).
+    paired_res = ev.evaluate(
+        paired_dir, FakeReader(paired_truths, overrides=paired_overrides), n_boot=300, seed=42
+    )
+    acc = paired_res["overall"]["field_accuracy"]
+    assert acc["value"] == pytest.approx(0.5)
+    assert acc["lo"] == pytest.approx(0.5)
+    assert acc["hi"] == pytest.approx(0.5)
+
+    # Without shared base ids, the same per-pack scores resample independently so the CI widens.
+    unpaired_dir = tmp_path / "unpaired"
+    unpaired_truths: dict[str, schema.PackTruth] = {}
+    unpaired_overrides: dict[tuple[str, str, str], tuple[str | None, schema.Status]] = {}
+    for idx in range(4):
+        pid = f"solo_{idx}"
+        unpaired_truths[pid] = _write_pack(
+            unpaired_dir, pid, "render", [("p1", schema.DocKind.BILL, {"total": "5000"})]
+        )
+        if idx % 2 == 1:
+            unpaired_overrides[(pid, "p1", "total")] = ("9999", schema.Status.ACCEPT)
+    unpaired_res = ev.evaluate(
+        unpaired_dir,
+        FakeReader(unpaired_truths, overrides=unpaired_overrides),
+        n_boot=300,
+        seed=42,
+    )
+    unpaired_acc = unpaired_res["overall"]["field_accuracy"]
+    assert unpaired_acc["value"] == pytest.approx(0.5)
+    assert unpaired_acc["lo"] < 0.5 < unpaired_acc["hi"]
+
+
+def test_format_replay_miss_uses_missing_recording_attributes() -> None:
+    exc = MissingRecording(Path("data/packs/p1/page.png"), "bill.json.v1")
+    msg = ev._format_replay_miss(exc)
+    assert "data/packs/p1/page.png" in msg
+    assert "bill.json.v1" in msg
+    assert "--live" in msg
 
 
 def test_boundary_validation_and_judge_pack_skipped(
@@ -525,6 +660,7 @@ def test_cli_replay_live_and_replay_miss(
     fake_reader_mod.PatramBackend = PatramBackend
     fake_reader_mod.RecordingBackend = RecordingBackend
     fake_reader_mod.GatedReader = GatedReader
+    fake_reader_mod.MissingRecording = FakeReplayMiss
     monkeypatch.setitem(sys.modules, "daava_darpan.reader", fake_reader_mod)
 
     # Default replay mode writes metrics.json and metrics.md and prints table.

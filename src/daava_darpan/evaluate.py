@@ -5,15 +5,17 @@ from __future__ import annotations
 import argparse
 import json
 import random
-import re
 import sys
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from . import pipeline, policy, schema
+from .normalize import normalize_amount, normalize_date
+
+if TYPE_CHECKING:
+    from .reader.backends import MissingRecording
 
 SCALAR_FIELDS: frozenset[str] = frozenset(
     name for names in schema.FIELDS.values() for name in names
@@ -34,36 +36,6 @@ _NO_TOKENS = frozenset(
     }
 )
 
-# Indian DD/MM formats come first so 05/04/2024 is never misread as May 4.
-_DATE_FORMATS = (
-    "%d/%m/%Y",
-    "%d-%m-%Y",
-    "%d.%m.%Y",
-    "%d/%m/%y",
-    "%d-%m-%y",
-    "%d.%m.%y",
-    "%Y-%m-%d",
-    "%Y/%m/%d",
-    "%d %b %Y",
-    "%d %B %Y",
-    "%d-%b-%Y",
-    "%d-%B-%Y",
-    "%d %b %y",
-    "%d %B %y",
-    "%d-%b-%y",
-    "%d-%B-%y",
-    "%b %d, %Y",
-    "%B %d, %Y",
-    "%b %d %Y",
-    "%B %d %Y",
-)
-
-_ORDINAL_RE = re.compile(r"\b(\d{1,2})(?:st|nd|rd|th)\b")
-_SEP_SPACE_RE = re.compile(r"\s*([/\-])\s*")
-_AMOUNT_RE = re.compile(
-    r"^(?:(?:rs\.?|inr|rupees|₹)\s*)?(\d+(?:,\d+)*)(?:\.(\d+))?(?:\s*/-)?(?:\s+only)?$"
-)
-
 _METRIC_KEYS = (
     "field_accuracy",
     "coverage",
@@ -71,28 +43,10 @@ _METRIC_KEYS = (
     "review_share",
     "abstain_share",
     "issue_recall",
+    "flag_precision",
     "false_flag_pack_rate",
     "cannot_read_rate",
 )
-
-
-def _parse_date(cleaned: str) -> str | None:
-    candidate = _SEP_SPACE_RE.sub(r"\1", _ORDINAL_RE.sub(r"\1", cleaned))
-    for fmt in _DATE_FORMATS:
-        try:
-            return datetime.strptime(candidate, fmt).strftime("%d/%m/%Y")
-        except ValueError:
-            continue
-    return None
-
-
-def _parse_amount(cleaned: str) -> str | None:
-    match = _AMOUNT_RE.match(cleaned)
-    if not match:
-        return None
-    whole = str(int(match.group(1).replace(",", "")))
-    frac = (match.group(2) or "").rstrip("0")
-    return f"{whole}.{frac}" if frac else whole
 
 
 def normalise(text: str) -> str:
@@ -105,10 +59,10 @@ def normalise(text: str) -> str:
         return "yes"
     if token in _NO_TOKENS:
         return "no"
-    parsed_date = _parse_date(cleaned)
+    parsed_date = normalize_date(text)
     if parsed_date is not None:
         return parsed_date
-    parsed_amount = _parse_amount(cleaned)
+    parsed_amount = normalize_amount(text)
     if parsed_amount is not None:
         return parsed_amount
     return cleaned
@@ -116,6 +70,7 @@ def normalise(text: str) -> str:
 
 @dataclass
 class _PackStats:
+    pack_id: str
     condition: str
     clean: bool
     n_fields: int = 0
@@ -126,6 +81,8 @@ class _PackStats:
     n_abstain: int = 0
     n_issues: int = 0
     n_issues_matched: int = 0
+    n_flags: int = 0
+    n_flags_matched: int = 0
     per_kind_total: dict[str, int] = field(default_factory=lambda: defaultdict(int))
     per_kind_matched: dict[str, int] = field(default_factory=lambda: defaultdict(int))
     false_flag: bool = False
@@ -168,7 +125,7 @@ def _score_pack(
     flags = pipeline.check_pack(readings, pol)
     by_page = {r.page_id: r for r in readings}
 
-    stats = _PackStats(condition=truth.condition, clean=truth.clean)
+    stats = _PackStats(pack_id=truth.pack_id, condition=truth.condition, clean=truth.clean)
     for page_id, truth_fields in truth.pages.items():
         reading = by_page.get(page_id)
         for field_name, truth_text in truth_fields.items():
@@ -198,8 +155,15 @@ def _score_pack(
             stats.n_issues_matched += 1
             stats.per_kind_matched[kind] += 1
 
+    actionable_flags = [f for f in flags if f.group != schema.Group.CANNOT_READ]
+    planted_keys = {(i.kind, i.page_id) for i in truth.issues}
+    stats.n_flags = len(actionable_flags)
+    stats.n_flags_matched = sum(
+        1 for f in actionable_flags if (f.kind, f.page_id) in planted_keys
+    )
+
     if truth.clean:
-        stats.false_flag = any(f.group != schema.Group.CANNOT_READ for f in flags)
+        stats.false_flag = bool(actionable_flags)
         stats.cannot_read = any(f.group == schema.Group.CANNOT_READ for f in flags)
 
     return stats
@@ -242,8 +206,16 @@ def _bootstrap_rate(
 def _summarise(stats: list[_PackStats], n_boot: int, seed: int) -> dict[str, Any]:
     rng = random.Random(seed)
     n_packs = len(stats)
-    # Resample whole packs to preserve within-pack correlation across fields and issues.
-    resamples = [[rng.randrange(n_packs) for _ in range(n_packs)] for _ in range(n_boot)]
+    # Resample by base pack id so paired render and _photo packs stay together in each draw.
+    groups_by_base: dict[str, list[int]] = defaultdict(list)
+    for idx, s in enumerate(stats):
+        groups_by_base[s.pack_id.removesuffix("_photo")].append(idx)
+    clusters = list(groups_by_base.values())
+    n_clusters = len(clusters)
+    resamples = [
+        [idx for _ in range(n_clusters) for idx in clusters[rng.randrange(n_clusters)]]
+        for _ in range(n_boot)
+    ]
 
     planted_kinds = sorted({k for s in stats for k in s.per_kind_total})
     per_kind_recall = {
@@ -266,6 +238,9 @@ def _summarise(stats: list[_PackStats], n_boot: int, seed: int) -> dict[str, Any
         "abstain_share": _bootstrap_rate([(s.n_abstain, s.n_fields) for s in stats], resamples),
         "issue_recall": _bootstrap_rate(
             [(s.n_issues_matched, s.n_issues) for s in stats], resamples
+        ),
+        "flag_precision": _bootstrap_rate(
+            [(s.n_flags_matched, s.n_flags) for s in stats], resamples
         ),
         "false_flag_pack_rate": _bootstrap_rate(
             [(int(s.false_flag), 1) if s.clean else (0, 0) for s in stats], resamples
@@ -352,27 +327,11 @@ def format_markdown(metrics: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _format_replay_miss(exc: KeyError) -> str:
-    image = getattr(exc, "image", None) or getattr(exc, "image_path", None)
-    prompt_id = getattr(exc, "prompt_id", None) or getattr(exc, "prompt", None)
-    if image is not None and prompt_id is not None:
-        return (
-            f"Replay miss: no recorded output for image={image!s}, prompt_id={prompt_id!s}. "
-            "Run with --live to record it."
-        )
-    if len(exc.args) == 2:
-        return (
-            f"Replay miss: no recorded output for image={exc.args[0]!s}, "
-            f"prompt_id={exc.args[1]!s}. Run with --live to record it."
-        )
-    if len(exc.args) == 1 and isinstance(exc.args[0], tuple) and len(exc.args[0]) == 2:
-        img, pid = exc.args[0]
-        return (
-            f"Replay miss: no recorded output for image={img!s}, prompt_id={pid!s}. "
-            "Run with --live to record it."
-        )
-    detail = exc.args[0] if len(exc.args) == 1 else str(exc)
-    return f"Replay miss: {detail}. Run with --live to record missing outputs."
+def _format_replay_miss(exc: MissingRecording) -> str:
+    return (
+        f"Replay miss: no recorded output for image={exc.image!s}, "
+        f"prompt_id={exc.prompt_id!s}. Run with --live to record it."
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -387,6 +346,7 @@ def main(argv: list[str] | None = None) -> int:
     # Imported lazily so evaluate() and tests work without reader/torch installed.
     from daava_darpan.reader import (
         GatedReader,
+        MissingRecording,
         PatramBackend,
         RecordingBackend,
         RecordingStore,
@@ -399,9 +359,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         metrics = evaluate(args.packs, reader)
-    except KeyError as exc:
-        if type(exc) is KeyError:
-            raise
+    except MissingRecording as exc:
         print(_format_replay_miss(exc), file=sys.stderr)
         return 1
 

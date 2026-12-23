@@ -1,4 +1,4 @@
-"""Append-only JSONL store for raw model outputs keyed by image hash and prompt id."""
+"""Append-only JSONL store for raw model outputs keyed by image, prompt id, and prompt hash."""
 
 from __future__ import annotations
 
@@ -9,6 +9,10 @@ from pathlib import Path
 
 def _image_sha256(image: Path) -> str:
     return hashlib.sha256(Path(image).read_bytes()).hexdigest()
+
+
+def _prompt_sha256(prompt: str) -> str:
+    return hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:12]
 
 
 class RecordingStore:
@@ -30,18 +34,20 @@ class RecordingStore:
                 entry = json.loads(stripped)
                 self._records[entry["key"]] = entry["output"]
 
-    def get(self, image: Path, prompt_id: str) -> str | None:
-        """Return the stored raw output for an image and prompt id, or None if absent."""
-        key = f"{_image_sha256(image)}:{prompt_id}"
+    def get(self, image: Path, prompt_id: str, prompt: str) -> str | None:
+        """Return the stored raw output for an image, prompt id, and prompt text, or None."""
+        key = f"{_image_sha256(image)}:{prompt_id}:{_prompt_sha256(prompt)}"
         return self._records.get(key)
 
-    def put(self, image: Path, prompt_id: str, output: str) -> None:
-        """Append a raw model output for an image and prompt id to the JSONL store."""
+    def put(self, image: Path, prompt_id: str, prompt: str, output: str) -> None:
+        """Append a raw model output for an image, prompt id, and prompt text to the store."""
         digest = _image_sha256(image)
-        key = f"{digest}:{prompt_id}"
+        prompt_hash = _prompt_sha256(prompt)
+        key = f"{digest}:{prompt_id}:{prompt_hash}"
         record = {
             "key": key,
             "prompt_id": prompt_id,
+            "prompt_sha256": prompt_hash,
             "image_sha256": digest,
             "output": output,
         }
