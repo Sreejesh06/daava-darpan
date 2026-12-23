@@ -106,6 +106,11 @@ def _write_pack(
         condition=condition,
         pages={p.page_id: dict(p.fields) for p in pack.pages},
         history_lines={p.page_id: list(p.history_lines) for p in pack.pages},
+        bill_lines={
+            p.page_id: [[desc, str(amount)] for desc, amount in p.bill_lines]
+            for p in pack.pages
+            if p.bill_lines
+        },
         issues=list(issues),
     )
     dump(manifest, pack_dir / "pack.json")
@@ -138,8 +143,7 @@ def generate(
         issues = _apply_issues(pack, kinds, pack_rng)
 
         rendered = {
-            page.page_id: render_page(page, seed=pack_rng.randrange(1 << 32))
-            for page in pack.pages
+            page.page_id: render_page(page, seed=pack_rng.randrange(1 << 32)) for page in pack.pages
         }
         truth = _write_pack(out_dir, pack, issues, "render", rendered)
         render_truths.append(truth)

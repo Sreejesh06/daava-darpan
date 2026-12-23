@@ -148,6 +148,8 @@ class PackTruth:
     pages: dict[str, dict[str, str]]  # page_id -> field name -> true text
     history_lines: dict[str, list[str]]  # page_id -> true history lines
     issues: list[PlantedIssue]
+    # page_id -> [[description, amount digits], ...]; default keeps older truth files loadable
+    bill_lines: dict[str, list[list[str]]] = field(default_factory=dict)
 
     @property
     def clean(self) -> bool:
@@ -167,4 +169,11 @@ def load_manifest(path: Path) -> PackManifest:
 def load_truth(path: Path) -> PackTruth:
     d = json.loads(path.read_text(encoding="utf-8"))
     issues = [PlantedIssue(FlagKind(i["kind"]), i["page_id"], i["field"]) for i in d["issues"]]
-    return PackTruth(d["pack_id"], d["condition"], d["pages"], d["history_lines"], issues)
+    return PackTruth(
+        d["pack_id"],
+        d["condition"],
+        d["pages"],
+        d["history_lines"],
+        issues,
+        d.get("bill_lines", {}),
+    )
