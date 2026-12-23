@@ -158,7 +158,7 @@ def test_bill_fenced_json_amounts_and_bill_lines(tmp_path: Path) -> None:
                 ],
             }
         )
-        + "\n```\nIgnored trailing object: {\"total\": \"999\"}\n"
+        + '\n```\nIgnored trailing object: {"total": "999"}\n'
     )
     read_b = "\n".join(
         [

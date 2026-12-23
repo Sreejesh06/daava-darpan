@@ -243,9 +243,7 @@ def test_onset_before_policy_positive(onset_text: str) -> None:
         ("15/06/2024", "-3 years"),
     ],
 )
-def test_onset_before_policy_negative_and_unparseable(
-    admission_date: str, onset_text: str
-) -> None:
+def test_onset_before_policy_negative_and_unparseable(admission_date: str, onset_text: str) -> None:
     page = PageReading(
         page_id="s1",
         kind=DocKind.DISCHARGE_SUMMARY,
@@ -447,7 +445,7 @@ def test_bill_total_skips_empty_unparseable_and_abstain() -> None:
         PageReading(
             page_id="b_bad_total",
             kind=DocKind.BILL,
-            fields={"total": _val("5000.50", "b_bad_total")},
+            fields={"total": _val("5000.5.0", "b_bad_total")},
             bill_lines=[BillLine("Room", _val("3000", "b_bad_total"))],
         ),
         PageReading(
@@ -558,9 +556,10 @@ def test_investigation_only_positive_and_negative() -> None:
         ],
     )
     empty_bill = PageReading(page_id="b5", kind=DocKind.BILL, fields={}, bill_lines=[])
-    assert check_investigation_only(
-        [treated_bill, icu_bill, unclassified_bill, empty_bill], _policy()
-    ) == []
+    assert (
+        check_investigation_only([treated_bill, icu_bill, unclassified_bill, empty_bill], _policy())
+        == []
+    )
 
 
 @pytest.mark.parametrize(
@@ -810,3 +809,31 @@ def test_transfusion_bill_is_treatment_not_investigation_only():
         ],
     )
     assert check_investigation_only([bill], _policy()) == []
+
+
+def test_bill_total_adds_paise_exactly() -> None:
+    def bill(total: str) -> PageReading:
+        return PageReading(
+            page_id="b1",
+            kind=DocKind.BILL,
+            fields={"total": _val(total, "b1")},
+            bill_lines=[
+                BillLine("Room", _val("100.50", "b1")),
+                BillLine("Lab", _val("100.50", "b1")),
+            ],
+        )
+
+    assert check_bill_total([bill("201")], _policy()) == []
+    [flag] = check_bill_total([bill("200")], _policy())
+    assert flag.evidence == "lines sum 201, total 200"
+
+
+def test_uncertain_bill_amount_is_shown_to_the_user() -> None:
+    page = PageReading(
+        page_id="b1",
+        kind=DocKind.BILL,
+        fields={},
+        bill_lines=[BillLine("Room", Value("5000", Status.REVIEW, "b1", ("5000", "2000")))],
+    )
+    [flag] = check_unreadable([page], _policy())
+    assert flag.group is Group.CANNOT_READ and flag.field == "bill_lines"

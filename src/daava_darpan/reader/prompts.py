@@ -59,9 +59,7 @@ def _lines_prompt(kind: DocKind) -> PromptSpec:
             "add a line: history: <exact line>"
         )
     elif kind is DocKind.BILL:
-        extras.append(
-            "For each billed line item, add a line: item: <description> | <amount>"
-        )
+        extras.append("For each billed line item, add a line: item: <description> | <amount>")
     extra_block = ("\n" + "\n".join(extras)) if extras else ""
     text = (
         f"Transcribe the requested values from this {label} image as plain `field_name: value` "

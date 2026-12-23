@@ -46,10 +46,7 @@ def check_unreadable(readings: list[PageReading], policy: Policy) -> list[Flag]:
                         page_id=page.page_id,
                         field=field_name,
                         evidence=val.text or "(two readings disagree)",
-                        reason=(
-                            f"Two readings disagree for {label} on this page;"
-                            " check by eye."
-                        ),
+                        reason=(f"Two readings disagree for {label} on this page; check by eye."),
                     )
                 )
 
@@ -70,7 +67,7 @@ def check_unreadable(readings: list[PageReading], policy: Policy) -> list[Flag]:
                 )
 
         for bill_line in page.bill_lines:
-            if bill_line.amount.status is Status.ABSTAIN:
+            if bill_line.amount.status is not Status.ACCEPT:
                 flags.append(
                     Flag(
                         kind=FlagKind.UNREADABLE,
@@ -79,8 +76,7 @@ def check_unreadable(readings: list[PageReading], policy: Policy) -> list[Flag]:
                         field="bill_lines",
                         evidence=bill_line.description or "(could not read)",
                         reason=(
-                            "Could not read a bill amount clearly on this page;"
-                            " please check by eye."
+                            "Could not read this bill amount for certain; please check it by eye."
                         ),
                     )
                 )

@@ -38,9 +38,7 @@ class FakeReader:
             schema.Value(text=line, status=schema.Status.ACCEPT, page_id=page_id)
             for line in truth.history_lines.get(page_id, [])
         ]
-        return schema.PageReading(
-            page_id=page_id, kind=kind, fields=fields, history_lines=history
-        )
+        return schema.PageReading(page_id=page_id, kind=kind, fields=fields, history_lines=history)
 
 
 def _write_pack(
@@ -353,9 +351,7 @@ def test_clean_pack_false_flags_and_cannot_read_rate(
             "photo",
             [("p1", schema.DocKind.PRESCRIPTION, {"doctor_signature": "no"})],
             issues=[
-                schema.PlantedIssue(
-                    schema.FlagKind.MISSING_SIGNATURE, "p1", "doctor_signature"
-                )
+                schema.PlantedIssue(schema.FlagKind.MISSING_SIGNATURE, "p1", "doctor_signature")
             ],
         ),
     }
@@ -589,12 +585,8 @@ def test_boundary_validation_and_judge_pack_skipped(
     # Pack ID mismatch between manifest and truth raises instead of silently scoring wrong pack.
     bad_dir = tmp_path / "bad_pack"
     bad_dir.mkdir()
-    schema.dump(
-        schema.PackManifest("id_a", [], "SAMPLE-HEALTH-001"), bad_dir / "pack.json"
-    )
-    schema.dump(
-        schema.PackTruth("id_b", "render", {}, {}, []), bad_dir / "truth.json"
-    )
+    schema.dump(schema.PackManifest("id_a", [], "SAMPLE-HEALTH-001"), bad_dir / "pack.json")
+    schema.dump(schema.PackTruth("id_b", "render", {}, {}, []), bad_dir / "truth.json")
     with pytest.raises(ValueError, match="pack_id mismatch"):
         ev.evaluate(tmp_path, reader, n_boot=50, seed=0)
 
@@ -664,9 +656,7 @@ def test_cli_replay_live_and_replay_miss(
     monkeypatch.setitem(sys.modules, "daava_darpan.reader", fake_reader_mod)
 
     # Default replay mode writes metrics.json and metrics.md and prints table.
-    rc = ev.main(
-        ["--packs", str(packs_dir), "--recordings", str(rec_path), "--out", str(out_dir)]
-    )
+    rc = ev.main(["--packs", str(packs_dir), "--recordings", str(rec_path), "--out", str(out_dir)])
     assert rc == 0
     assert calls == [f"store:{rec_path}", "replay"]
     captured = capsys.readouterr()
@@ -696,9 +686,7 @@ def test_cli_replay_live_and_replay_miss(
 
     # Replay miss exits non-zero with clear message naming image and prompt id.
     should_miss["flag"] = True
-    rc = ev.main(
-        ["--packs", str(packs_dir), "--recordings", str(rec_path), "--out", str(out_dir)]
-    )
+    rc = ev.main(["--packs", str(packs_dir), "--recordings", str(rec_path), "--out", str(out_dir)])
     assert rc != 0
     err = capsys.readouterr().err
     assert "p1.png" in err

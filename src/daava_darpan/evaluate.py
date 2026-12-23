@@ -158,9 +158,7 @@ def _score_pack(
     actionable_flags = [f for f in flags if f.group != schema.Group.CANNOT_READ]
     planted_keys = {(i.kind, i.page_id) for i in truth.issues}
     stats.n_flags = len(actionable_flags)
-    stats.n_flags_matched = sum(
-        1 for f in actionable_flags if (f.kind, f.page_id) in planted_keys
-    )
+    stats.n_flags_matched = sum(1 for f in actionable_flags if (f.kind, f.page_id) in planted_keys)
 
     if truth.clean:
         stats.false_flag = bool(actionable_flags)
@@ -364,9 +362,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     args.out.mkdir(parents=True, exist_ok=True)
-    (args.out / "metrics.json").write_text(
-        json.dumps(metrics, indent=2) + "\n", encoding="utf-8"
-    )
+    (args.out / "metrics.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
     table = format_markdown(metrics)
     (args.out / "metrics.md").write_text(table, encoding="utf-8")
     print(table, end="")

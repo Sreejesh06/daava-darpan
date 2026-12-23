@@ -6,7 +6,7 @@ import re
 
 from ..schema import DocKind, Flag, FlagKind, Group, PageReading, Policy, Status
 
-_INT_RE = re.compile(r"^\d+(?:,\d+)*$")
+_AMOUNT_RE = re.compile(r"^(\d+)(?:\.(\d{2}))?$")
 
 # Word boundaries prevent short tokens like "ct" or "ot" from matching inside longer words.
 _DIAGNOSTIC_OR_STAY_RE = re.compile(
@@ -29,13 +29,16 @@ def _clause_id(policy: Policy, topic: str) -> str | None:
     return clause.clause_id if clause is not None else None
 
 
-def _parse_int(text: str | None) -> int | None:
-    if not text:
+def _paise(text: str | None) -> int | None:
+    """Amount in paise from the reader's normalised form ("1200" or "1200.50")."""
+    match = _AMOUNT_RE.match(text.strip()) if text else None
+    if match is None:
         return None
-    cleaned = text.strip()
-    if not _INT_RE.match(cleaned):
-        return None
-    return int(cleaned.replace(",", ""))
+    return int(match.group(1)) * 100 + int(match.group(2) or 0)
+
+
+def _rupees(paise: int) -> str:
+    return f"{paise // 100}" if paise % 100 == 0 else f"{paise // 100}.{paise % 100:02d}"
 
 
 def check_bill_total(readings: list[PageReading], policy: Policy) -> list[Flag]:
@@ -47,7 +50,7 @@ def check_bill_total(readings: list[PageReading], policy: Policy) -> list[Flag]:
         total_val = page.fields.get("total")
         if total_val is None or total_val.status is Status.ABSTAIN or total_val.text is None:
             continue
-        total = _parse_int(total_val.text)
+        total = _paise(total_val.text)
         if total is None:
             continue
 
@@ -57,7 +60,7 @@ def check_bill_total(readings: list[PageReading], policy: Policy) -> list[Flag]:
             if line.amount.status is Status.ABSTAIN or line.amount.text is None:
                 valid = False
                 break
-            amount = _parse_int(line.amount.text)
+            amount = _paise(line.amount.text)
             if amount is None:
                 valid = False
                 break
@@ -73,7 +76,7 @@ def check_bill_total(readings: list[PageReading], policy: Policy) -> list[Flag]:
                     group=Group.MISMATCH,
                     page_id=page.page_id,
                     field="total",
-                    evidence=f"lines sum {line_sum}, total {total}",
+                    evidence=f"lines sum {_rupees(line_sum)}, total {_rupees(total)}",
                     reason=(
                         "The bill items do not add up to the printed total;"
                         " ask billing to check the math."
@@ -97,10 +100,10 @@ def check_room_rent(readings: list[PageReading], policy: Policy) -> list[Flag]:
         rent_val = page.fields.get("room_rent_per_day")
         if rent_val is None or rent_val.status is Status.ABSTAIN or rent_val.text is None:
             continue
-        rent = _parse_int(rent_val.text)
+        rent = _paise(rent_val.text)
         if rent is None:
             continue
-        if rent > limit:
+        if rent > limit * 100:
             flags.append(
                 Flag(
                     kind=FlagKind.ROOM_RENT_OVER_LIMIT,
@@ -109,7 +112,7 @@ def check_room_rent(readings: list[PageReading], policy: Policy) -> list[Flag]:
                     field="room_rent_per_day",
                     evidence=rent_val.text,
                     reason=(
-                        f"Room rent of {rent} per day exceeds your limit of {limit},"
+                        f"Room rent of {_rupees(rent)} per day exceeds your limit of {limit},"
                         " which can cut other charges too."
                     ),
                     clause_id=cid,

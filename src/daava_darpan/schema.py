@@ -20,8 +20,8 @@ class DocKind(str, Enum):
     PRESCRIPTION = "prescription"
 
 
-# Scalar fields read from each kind of page. Dates are DD/MM/YYYY, amounts are whole rupees
-# as digits, stamp/signature fields are "yes" or "no".
+# Scalar fields read from each kind of page. Dates are DD/MM/YYYY, amounts are rupee digits
+# with paise only when non-zero ("1200", "1200.50"), stamp/signature fields are "yes" or "no".
 FIELDS: dict[DocKind, tuple[str, ...]] = {
     DocKind.DISCHARGE_SUMMARY: (
         "patient_name",

@@ -32,8 +32,8 @@ def _write_oracle_recordings(packs: Path, store: RecordingStore) -> None:
                 lines += [f"item: {d} | {a}" for d, a in bill]
             spec_a, spec_b = prompts_for(page.kind)
             image = pack_dir / page.image
-            store.put(image, spec_a.prompt_id, json.dumps(read_a))
-            store.put(image, spec_b.prompt_id, "\n".join(lines))
+            store.put(image, spec_a.prompt_id, spec_a.text, json.dumps(read_a))
+            store.put(image, spec_b.prompt_id, spec_b.text, "\n".join(lines))
 
 
 def test_perfect_reader_catches_every_planted_issue_and_nothing_else(tmp_path):
