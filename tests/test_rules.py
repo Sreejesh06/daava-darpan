@@ -563,6 +563,74 @@ def test_investigation_only_positive_and_negative() -> None:
     ) == []
 
 
+@pytest.mark.parametrize(
+    "line_desc",
+    [
+        "Room Charges (Semi-Private, 2 days @ ₹ 2,500/day)",
+        "Complete Blood Count & Biochemical Panel",
+        "Liver & Renal Function Diagnostic Profile",
+        "ECG & 2D Echocardiography",
+        "CT Scan Chest / Abdomen",
+        "Ultrasound Whole Abdomen",
+    ],
+)
+def test_investigation_only_recognizes_common_diagnostic_lines(line_desc: str) -> None:
+    bill = PageReading(
+        page_id="b1",
+        kind=DocKind.BILL,
+        fields={},
+        bill_lines=[BillLine(line_desc, _val("1500", "b1"))],
+    )
+    flags = check_investigation_only([bill], _policy())
+    assert len(flags) == 1
+    assert flags[0].kind is FlagKind.INVESTIGATION_ONLY
+    _assert_reason_concise(flags)
+
+
+@pytest.mark.parametrize(
+    "descriptions",
+    [
+        [
+            "Room Charges (Semi-Private, 2 days @ ₹ 2,500/day)",
+            "Complete Blood Count & Biochemical Panel",
+            "Liver & Renal Function Diagnostic Profile",
+        ],
+        [
+            "Room Charges (Semi-Private, 2 days @ ₹ 2,500/day)",
+            "ECG & 2D Echocardiography",
+            "CT Scan Chest / Abdomen",
+            "Ultrasound Whole Abdomen",
+        ],
+    ],
+)
+def test_investigation_only_flags_diagnostic_profile_bills(descriptions: list[str]) -> None:
+    bill = PageReading(
+        page_id="b1",
+        kind=DocKind.BILL,
+        fields={},
+        bill_lines=[BillLine(desc, _val("2500", "b1")) for desc in descriptions],
+    )
+    flags = check_investigation_only([bill], _policy())
+    assert len(flags) == 1
+    assert flags[0].kind is FlagKind.INVESTIGATION_ONLY
+    assert flags[0].clause_id == "Excl04"
+    _assert_reason_concise(flags)
+
+
+def test_investigation_only_does_not_flag_bill_with_pharmacy_and_consumables() -> None:
+    bill = PageReading(
+        page_id="b1",
+        kind=DocKind.BILL,
+        fields={},
+        bill_lines=[
+            BillLine("Room Charges (Semi-Private, 2 days @ ₹ 2,500/day)", _val("5000", "b1")),
+            BillLine("Complete Blood Count & Biochemical Panel", _val("1800", "b1")),
+            BillLine("Pharmacy & Consumables", _val("3200", "b1")),
+        ],
+    )
+    assert check_investigation_only([bill], _policy()) == []
+
+
 # --- marks.py: MISSING_STAMP & MISSING_SIGNATURE ---
 
 

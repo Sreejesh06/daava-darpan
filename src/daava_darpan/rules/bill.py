@@ -10,9 +10,11 @@ _INT_RE = re.compile(r"^\d+(?:,\d+)*$")
 
 # Word boundaries prevent short tokens like "ct" or "ot" from matching inside longer words.
 _DIAGNOSTIC_OR_STAY_RE = re.compile(
-    r"\b(?:labs?|tests?|x[\s\-]?rays?|mri|ct|scans?|ultrasounds?|usg|ecg|echo|"
-    r"investigations?|pathology|radiology|rooms?|beds?|nursing|consultations?|"
-    r"visits?|registration)\b",
+    r"\b(?:labs?|tests?|function\s+tests?|x[\s\-]?rays?|mri|ct|scans?|ultrasounds?|usg|"
+    r"ecg|echo|investigations?|pathology|radiology|blood|cbc|count|panels?|profiles?|"
+    r"diagnostics?|lft|kft|rft|cultures?|biops(?:y|ies)|urine|sugar|hba1c|thyroid|lipid|"
+    r"angiograms?|angiography|endoscopy|rooms?|beds?|nursing|consultations?|visits?|"
+    r"registration)\b",
     re.IGNORECASE,
 )
 _TREATMENT_RE = re.compile(
