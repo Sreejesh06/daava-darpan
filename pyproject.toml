@@ -1,0 +1,41 @@
+[project]
+name = "daava-darpan"
+version = "0.1.0"
+description = "Second reader for hospital discharge papers: flags what health insurers use to cut or reject a claim."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+    "pillow>=10.1",
+    "pyyaml>=6",
+]
+
+[project.optional-dependencies]
+# Only needed to run Patram itself (Kaggle / Colab GPU). Replay needs none of this.
+live = [
+    "torch>=2.4",
+    "transformers==4.57.6",
+    "accelerate",
+    "bitsandbytes",
+    "einops",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/daava_darpan"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
