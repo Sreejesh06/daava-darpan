@@ -17,7 +17,7 @@ _YESNO_FIELDS = frozenset({"hospital_stamp", "doctor_signature"})
 
 _DATE_RE = re.compile(r"^\s*(\d{1,2})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{4})\s*$")
 _CURRENCY_PREFIX_RE = re.compile(r"^(?:₹|rs\.?|inr)\s*", re.IGNORECASE)
-_CURRENCY_SUFFIX_RE = re.compile(r"(?:\s*(?:₹|rs\.?|inr|/-))+$", re.IGNORECASE)
+_CURRENCY_SUFFIX_RE = re.compile(r"(?:\s*(?:₹|rs\.?|inr|/-|only))+$", re.IGNORECASE)
 _AMOUNT_DIGITS_RE = re.compile(r"^(\d+)(?:\.\d{1,2})?$")
 _FENCE_RE = re.compile(r"```[a-zA-Z0-9_-]*")
 

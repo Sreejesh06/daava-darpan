@@ -224,6 +224,8 @@ def test_garbage_json_causes_every_field_to_abstain(tmp_path: Path) -> None:
         ("Rs 1,200.00", "1200"),
         ("₹ 1,25,000/-", "125000"),
         ("INR 500", "500"),
+        ("3500 only", "3500"),
+        ("Rs. 3,500/- only", "3500"),
         ("0.00", "0"),
         ("12.345", None),  # three decimals are not paise; never drop digits silently
         ("not-a-number", None),
