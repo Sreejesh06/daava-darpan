@@ -33,7 +33,7 @@ class ReplayBackend:
 
     def generate(self, image: Path, prompt_id: str, prompt: str) -> str:
         """Return the recorded raw output or raise MissingRecording."""
-        output = self._store.get(image, prompt_id)
+        output = self._store.get(image, prompt_id, prompt)
         if output is None:
             raise MissingRecording(image, prompt_id)
         return output
@@ -48,11 +48,11 @@ class RecordingBackend:
 
     def generate(self, image: Path, prompt_id: str, prompt: str) -> str:
         """Return a stored output if present, otherwise run inner and persist its output."""
-        cached = self._store.get(image, prompt_id)
+        cached = self._store.get(image, prompt_id, prompt)
         if cached is not None:
             return cached
         output = self._inner.generate(image, prompt_id, prompt)
-        self._store.put(image, prompt_id, output)
+        self._store.put(image, prompt_id, prompt, output)
         return output
 
 
@@ -77,6 +77,7 @@ class PatramBackend:
         model_kwargs: dict[str, object] = {
             "trust_remote_code": True,
             "device_map": "auto",
+            "torch_dtype": torch.float16,
         }
         if quantize_4bit:
             model_kwargs["quantization_config"] = BitsAndBytesConfig(
@@ -106,7 +107,7 @@ class PatramBackend:
             return_dict=True,
             return_tensors="pt",
         )
-        inputs = inputs.to(self._model.device)
+        inputs = inputs.to(self._model.device, dtype=self._torch.float16)
         with self._torch.inference_mode():
             generated = self._model.generate(
                 **inputs,

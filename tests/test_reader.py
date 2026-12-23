@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import sys
+import types
 from pathlib import Path
 
 import pytest
 
+from daava_darpan.normalize import normalize_amount, normalize_date
 from daava_darpan.pipeline import Reader
 from daava_darpan.reader import (
     GatedReader,
@@ -18,7 +21,7 @@ from daava_darpan.reader import (
     RecordingStore,
     ReplayBackend,
 )
-from daava_darpan.reader.gate import normalize_amount, normalize_date
+from daava_darpan.reader.gate import _gate_field
 from daava_darpan.reader.prompts import prompts_for
 from daava_darpan.schema import FIELDS, DocKind, Status
 
@@ -167,7 +170,7 @@ def test_bill_fenced_json_amounts_and_bill_lines(tmp_path: Path) -> None:
             "room_days: 7",
             "hospital_stamp: No",
             "item: Room Charges | 8400",
-            "item: Lab Panel | Rs. 1,200",
+            "item: Lab Panel | 1200.5",
             "item: Pharmacy | 4600",
         ]
     )
@@ -188,7 +191,7 @@ def test_bill_fenced_json_amounts_and_bill_lines(tmp_path: Path) -> None:
     assert reading.bill_lines[0].amount.page_id == "p2"
 
     assert reading.bill_lines[1].amount.status is Status.ACCEPT
-    assert reading.bill_lines[1].amount.text == "1200"
+    assert reading.bill_lines[1].amount.text == "1200.50"
 
     assert reading.bill_lines[2].amount.status is Status.REVIEW
     assert reading.bill_lines[2].amount.text == "4500"
@@ -219,7 +222,11 @@ def test_garbage_json_causes_every_field_to_abstain(tmp_path: Path) -> None:
     ("raw", "expected"),
     [
         ("7,01,520.00", "701520"),
-        ("7,01,520.50", "701520"),
+        ("7,01,520.50", "701520.50"),
+        ("₹ 100.50", "100.50"),
+        ("1200.5", "1200.50"),
+        ("1200.05", "1200.05"),
+        ("1200.0", "1200"),
         ("Rs. 1,200", "1200"),
         ("Rs 1,200.00", "1200"),
         ("₹ 1,25,000/-", "125000"),
@@ -241,6 +248,7 @@ def test_normalize_amount_edge_cases(raw: str, expected: str | None) -> None:
         ("05-04-2025", "05/04/2025"),
         ("5/4/2025", "05/04/2025"),
         ("05.04.2025", "05/04/2025"),
+        ("05/06/24", None),
         ("31/02/2025", None),
         ("2025-04-05", None),
     ],
@@ -249,48 +257,161 @@ def test_normalize_date_edge_cases(raw: str, expected: str | None) -> None:
     assert normalize_date(raw) == expected
 
 
+def test_unparseable_date_and_amount_never_accepted(tmp_path: Path) -> None:
+    short_year = _gate_field("admission_date", " 05/06/24 ", "05/06/24", "p1")
+    assert short_year.status is Status.REVIEW
+    assert short_year.text == "05/06/24"
+    assert short_year.reads == (" 05/06/24 ", "05/06/24")
+
+    bad_total = _gate_field("total", " 12.345 ", "12.345", "p1")
+    assert bad_total.status is Status.REVIEW
+    assert bad_total.text == "12.345"
+
+    one_bad_rent = _gate_field("room_rent_per_day", " Rs. 5,000 ", "five thousand", "p1")
+    assert one_bad_rent.status is Status.REVIEW
+    assert one_bad_rent.text == "Rs. 5,000"
+
+    image = _make_image(tmp_path)
+    reader = GatedReader(
+        FakeBackend(
+            {
+                "bill.json.v1": json.dumps(
+                    {
+                        "bill_date": "12/04/2025",
+                        "admission_date": "05/04/2025",
+                        "discharge_date": "12/04/2025",
+                        "total": "100",
+                        "room_rent_per_day": "50",
+                        "room_days": "2",
+                        "hospital_stamp": "yes",
+                        "bill_lines": [{"description": "Misc", "amount": " 12.345 "}],
+                    }
+                ),
+                "bill.lines.v1": "item: Misc | 12.345\n",
+            }
+        )
+    )
+    reading = reader.read(image, DocKind.BILL, "p1")
+    assert len(reading.bill_lines) == 1
+    assert reading.bill_lines[0].amount.status is Status.REVIEW
+    assert reading.bill_lines[0].amount.text == "12.345"
+
+
+def test_bill_lines_paired_by_position_and_unparseable_fallback(tmp_path: Path) -> None:
+    image = _make_image(tmp_path)
+
+    # Swapped amounts between lines must not match across positions.
+    swapped_reader = GatedReader(
+        FakeBackend(
+            {
+                "bill.json.v1": json.dumps(
+                    {
+                        "bill_lines": [
+                            {"description": "Room", "amount": "5000"},
+                            {"description": "Surgery", "amount": "2000"},
+                        ]
+                    }
+                ),
+                "bill.lines.v1": "\n".join(
+                    [
+                        "item: Room | 2000",
+                        "item: Surgery | 5000",
+                        "item: Pharmacy | 750.5",
+                    ]
+                ),
+            }
+        )
+    )
+    swapped = swapped_reader.read(image, DocKind.BILL, "p1")
+    assert [(x.description, x.amount.text, x.amount.status) for x in swapped.bill_lines] == [
+        ("Room", "5000", Status.REVIEW),
+        ("Surgery", "2000", Status.REVIEW),
+        ("Pharmacy", "750.50", Status.REVIEW),
+    ]
+    assert swapped.bill_lines[0].amount.reads == ("5000", "2000")
+    assert swapped.bill_lines[2].amount.reads == (None, "750.5")
+
+    # If read A cannot be parsed at all while read B has lines, every B line is REVIEW.
+    bad_a_reader = GatedReader(
+        FakeBackend(
+            {
+                "bill.json.v1": "not json {broken",
+                "bill.lines.v1": "item: Room | 5000\nitem: Lab | 1,200.50\n",
+            }
+        )
+    )
+    bad_a = bad_a_reader.read(image, DocKind.BILL, "p2")
+    assert [(x.description, x.amount.text, x.amount.status) for x in bad_a.bill_lines] == [
+        ("Room", "5000", Status.REVIEW),
+        ("Lab", "1200.50", Status.REVIEW),
+    ]
+
+    # If read B has no parseable bill lines while read A has lines, every A line is REVIEW.
+    bad_b_reader = GatedReader(
+        FakeBackend(
+            {
+                "bill.json.v1": json.dumps(
+                    {"bill_lines": [{"description": "Room", "amount": "5000"}]}
+                ),
+                "bill.lines.v1": "unparseable output without items",
+            }
+        )
+    )
+    bad_b = bad_b_reader.read(image, DocKind.BILL, "p3")
+    assert [(x.description, x.amount.text, x.amount.status) for x in bad_b.bill_lines] == [
+        ("Room", "5000", Status.REVIEW),
+    ]
+
+
 def test_recording_store_missing_roundtrip_and_last_write_wins(tmp_path: Path) -> None:
     store_path = tmp_path / "recordings.jsonl"
     image = _make_image(tmp_path, content=b"sample-image-payload")
+    prompt_text = "Read bill JSON."
 
     # Missing file loads cleanly as an empty store.
     empty_store = RecordingStore(store_path)
-    assert empty_store.get(image, "bill.json.v1") is None
+    assert empty_store.get(image, "bill.json.v1", prompt_text) is None
 
-    empty_store.put(image, "bill.json.v1", '{"total": "100"}')
-    empty_store.put(image, "bill.json.v1", '{"total": "200"}')
+    empty_store.put(image, "bill.json.v1", prompt_text, '{"total": "100"}')
+    empty_store.put(image, "bill.json.v1", prompt_text, '{"total": "200"}')
 
     # Verify JSONL schema on disk.
     lines = [json.loads(line) for line in store_path.read_text(encoding="utf-8").splitlines()]
     expected_sha = hashlib.sha256(b"sample-image-payload").hexdigest()
+    expected_prompt_sha = hashlib.sha256(prompt_text.encode("utf-8")).hexdigest()[:12]
     assert len(lines) == 2
     assert lines[0] == {
-        "key": f"{expected_sha}:bill.json.v1",
+        "key": f"{expected_sha}:bill.json.v1:{expected_prompt_sha}",
         "prompt_id": "bill.json.v1",
+        "prompt_sha256": expected_prompt_sha,
         "image_sha256": expected_sha,
         "output": '{"total": "100"}',
     }
 
     # In-memory and reloaded stores both return the last write.
-    assert empty_store.get(image, "bill.json.v1") == '{"total": "200"}'
+    assert empty_store.get(image, "bill.json.v1", prompt_text) == '{"total": "200"}'
     reloaded = RecordingStore(store_path)
-    assert reloaded.get(image, "bill.json.v1") == '{"total": "200"}'
+    assert reloaded.get(image, "bill.json.v1", prompt_text) == '{"total": "200"}'
 
 
-def test_replay_backend_hits_and_misses(tmp_path: Path) -> None:
+def test_replay_backend_hits_and_misses_including_prompt_text(tmp_path: Path) -> None:
     store = RecordingStore(tmp_path / "store.jsonl")
     image = _make_image(tmp_path)
-    store.put(image, "prescription.json.v1", '{"doctor_signature": "yes"}')
+    store.put(image, "prescription.json.v1", "prompt v1", '{"doctor_signature": "yes"}')
 
     replay = ReplayBackend(store)
-    result = replay.generate(image, "prescription.json.v1", "ignored")
+    result = replay.generate(image, "prescription.json.v1", "prompt v1")
     assert result == '{"doctor_signature": "yes"}'
 
     with pytest.raises(MissingRecording) as exc_info:
-        replay.generate(image, "prescription.lines.v1", "ignored")
+        replay.generate(image, "prescription.lines.v1", "prompt v1")
     assert isinstance(exc_info.value, KeyError)
     assert exc_info.value.image == image
     assert exc_info.value.prompt_id == "prescription.lines.v1"
+
+    # Same image and prompt_id with different prompt text must miss instead of replaying stale data.
+    with pytest.raises(MissingRecording):
+        replay.generate(image, "prescription.json.v1", "prompt v2")
 
 
 def test_recording_backend_calls_inner_once(tmp_path: Path) -> None:
@@ -310,6 +431,75 @@ def test_recording_backend_calls_inner_once(tmp_path: Path) -> None:
         image, "prescription.json.v1", "prompt text"
     )
     assert replayed == '{"doctor_signature": "yes"}'
+
+
+def test_patram_backend_uses_float16_for_model_and_inputs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from PIL import Image
+
+    image = tmp_path / "page.png"
+    Image.new("RGB", (4, 4), color="white").save(image)
+
+    recorded: dict[str, object] = {}
+
+    class FakeTensor:
+        def __init__(self, shape: tuple[int, int]) -> None:
+            self.shape = shape
+
+        def __getitem__(self, _slice: object) -> str:
+            return "new_tokens"
+
+    class FakeInputs(dict):
+        def to(self, device: object, dtype: object = None) -> FakeInputs:
+            recorded["to_args"] = (device, dtype)
+            return self
+
+    class FakeModel:
+        device = "cuda:0"
+
+        def generate(self, **_kwargs: object) -> FakeTensor:
+            return FakeTensor((1, 5))
+
+    class FakeProcessor:
+        @classmethod
+        def from_pretrained(cls, _model_id: str, **_kwargs: object) -> FakeProcessor:
+            return cls()
+
+        def apply_chat_template(self, *_args: object, **_kwargs: object) -> FakeInputs:
+            return FakeInputs({"input_ids": FakeTensor((1, 3))})
+
+        def batch_decode(self, _tokens: object, **_kwargs: object) -> list[str]:
+            return ['{"total": "100"}']
+
+    class FakeAutoModel:
+        @classmethod
+        def from_pretrained(cls, _model_id: str, **kwargs: object) -> FakeModel:
+            recorded["from_pretrained_kwargs"] = kwargs
+            return FakeModel()
+
+    class FakeBnB:
+        def __init__(self, **kwargs: object) -> None:
+            self.kwargs = kwargs
+
+    fake_torch = types.ModuleType("torch")
+    fake_torch.float16 = "fake-fp16"
+    fake_torch.inference_mode = contextlib.nullcontext
+
+    fake_transformers = types.ModuleType("transformers")
+    fake_transformers.AutoModelForImageTextToText = FakeAutoModel
+    fake_transformers.AutoProcessor = FakeProcessor
+    fake_transformers.BitsAndBytesConfig = FakeBnB
+
+    monkeypatch.setitem(sys.modules, "torch", fake_torch)
+    monkeypatch.setitem(sys.modules, "transformers", fake_transformers)
+
+    backend = PatramBackend(quantize_4bit=True)
+    out = backend.generate(image, "bill.json.v1", "read bill")
+
+    assert out == '{"total": "100"}'
+    assert recorded["from_pretrained_kwargs"]["torch_dtype"] == "fake-fp16"
+    assert recorded["to_args"] == ("cuda:0", "fake-fp16")
 
 
 def test_patram_backend_raises_import_error_without_transformers(
