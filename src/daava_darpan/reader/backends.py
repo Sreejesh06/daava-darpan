@@ -1,0 +1,118 @@
+"""Model backends for live Patram inference, recording, and deterministic replay."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Protocol
+
+from PIL import Image
+
+from .store import RecordingStore
+
+
+class Backend(Protocol):
+    """Protocol for any backend that turns a page image and prompt into raw text."""
+
+    def generate(self, image: Path, prompt_id: str, prompt: str) -> str: ...
+
+
+class MissingRecording(KeyError):
+    """Raised by ReplayBackend when a requested image and prompt id is not recorded."""
+
+    def __init__(self, image: Path, prompt_id: str) -> None:
+        self.image = Path(image)
+        self.prompt_id = prompt_id
+        super().__init__(f"no recording for {self.image} ({prompt_id})")
+
+
+class ReplayBackend:
+    """Backend that serves previously recorded outputs and never calls a model."""
+
+    def __init__(self, store: RecordingStore) -> None:
+        self._store = store
+
+    def generate(self, image: Path, prompt_id: str, prompt: str) -> str:
+        """Return the recorded raw output or raise MissingRecording."""
+        output = self._store.get(image, prompt_id)
+        if output is None:
+            raise MissingRecording(image, prompt_id)
+        return output
+
+
+class RecordingBackend:
+    """Backend wrapper that returns cached outputs or records fresh calls from inner."""
+
+    def __init__(self, inner: Backend, store: RecordingStore) -> None:
+        self._inner = inner
+        self._store = store
+
+    def generate(self, image: Path, prompt_id: str, prompt: str) -> str:
+        """Return a stored output if present, otherwise run inner and persist its output."""
+        cached = self._store.get(image, prompt_id)
+        if cached is not None:
+            return cached
+        output = self._inner.generate(image, prompt_id, prompt)
+        self._store.put(image, prompt_id, output)
+        return output
+
+
+class PatramBackend:
+    """Live Hugging Face Transformers backend for Patram 1.5 image-to-text inference."""
+
+    def __init__(
+        self,
+        model_id: str = "bharatgenai/Patram1.5-7B",
+        quantize_4bit: bool = True,
+    ) -> None:
+        # Lazy import so replay and tests run without GPU/ML dependencies installed.
+        import torch
+        from transformers import (
+            AutoModelForImageTextToText,
+            AutoProcessor,
+            BitsAndBytesConfig,
+        )
+
+        self._torch = torch
+        self._processor = AutoProcessor.from_pretrained(model_id, trust_remote_code=True)
+        model_kwargs: dict[str, object] = {
+            "trust_remote_code": True,
+            "device_map": "auto",
+        }
+        if quantize_4bit:
+            model_kwargs["quantization_config"] = BitsAndBytesConfig(
+                load_in_4bit=True,
+                bnb_4bit_compute_dtype=torch.float16,
+                bnb_4bit_quant_type="nf4",
+            )
+        self._model = AutoModelForImageTextToText.from_pretrained(model_id, **model_kwargs)
+
+    def generate(self, image: Path, prompt_id: str, prompt: str) -> str:
+        """Run greedy decoding on the page image and return only the newly generated text."""
+        with Image.open(image) as img:
+            rgb = img.convert("RGB")
+        messages = [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "image", "image": rgb},
+                    {"type": "text", "text": prompt},
+                ],
+            }
+        ]
+        inputs = self._processor.apply_chat_template(
+            messages,
+            add_generation_prompt=True,
+            tokenize=True,
+            return_dict=True,
+            return_tensors="pt",
+        )
+        inputs = inputs.to(self._model.device)
+        with self._torch.inference_mode():
+            generated = self._model.generate(
+                **inputs,
+                do_sample=False,
+                max_new_tokens=1024,
+            )
+        prompt_len = inputs["input_ids"].shape[1]
+        new_tokens = generated[:, prompt_len:]
+        return self._processor.batch_decode(new_tokens, skip_special_tokens=True)[0].strip()
