@@ -24,7 +24,11 @@ _PED_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\bfor\s+(?:many\s+|several\s+)?years\b", re.IGNORECASE),
 )
 
-_NEGATION_PREFIX_RE = re.compile(r"(?:^|[,;.]\s*|\b)(?:no|not\s+a|denies|nil)\s+$", re.IGNORECASE)
+_CLAUSE_SEP_RE = re.compile(r"[,;.\n]")
+_CLAUSE_NEGATION_RE = re.compile(
+    r"^\s*(?:no|not|nil|denies|denied|negative\s+for|without)\b",
+    re.IGNORECASE,
+)
 
 _ONSET_PART_RE = re.compile(
     r"\b(\d+)\s*(days?|weeks?|wks?|months?|mos?|years?|yrs?)\b",
@@ -41,7 +45,10 @@ def _clause_id(policy: Policy, topic: str) -> str | None:
 def _has_ped_phrase(text: str) -> bool:
     for pattern in _PED_PATTERNS:
         for match in pattern.finditer(text):
-            if not _NEGATION_PREFIX_RE.search(text[: match.start()]):
+            clause_start = 0
+            for sep in _CLAUSE_SEP_RE.finditer(text, 0, match.start()):
+                clause_start = sep.end()
+            if not _CLAUSE_NEGATION_RE.match(text[clause_start:]):
                 return True
     return False
 

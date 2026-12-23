@@ -139,6 +139,11 @@ def test_check_pack_runs_every_rule_and_produces_all_flag_kinds() -> None:
         "Long standing back pain",
         "Asthma since childhood",
         "Migraine for years",
+        "H/o occasional acidity for years",
+        "k/c/o hypertension for 5 yrs",
+        "Known case of T2DM",
+        "intermittent pain for 3 yrs",
+        "K/C/O HTN on Tab Amlodipine",
     ],
 )
 def test_ped_phrase_positive(line_text: str) -> None:
@@ -171,6 +176,11 @@ def test_ped_phrase_positive(line_text: str) -> None:
         "Not a known case of asthma",
         "No chronic illness",
         "45 years old male with fever since 2 days",
+        "No h/o DM for 5 yrs",
+        "Denies any chronic illness",
+        "No k/c/o DM, HTN",
+        "Past history: NIL",
+        "Patient is 45 years old",
     ],
 )
 def test_ped_phrase_negative_recent_or_negated(line_text: str) -> None:
