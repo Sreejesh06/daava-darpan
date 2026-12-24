@@ -11,9 +11,6 @@ from .values import certain
 
 _DATE_RE = re.compile(r"^\d{1,2}/\d{1,2}/\d{4}$")
 
-# Closing line of every reason about medical history: the tool asks for accuracy, never removal.
-NEVER_REMOVE = "Never ask for true history to be removed."
-
 
 def parse_date(text: str | None) -> date | None:
     """Parse a DD/MM/YYYY string into a date, returning None if invalid."""
@@ -47,11 +44,10 @@ def cover_start(policy: Policy) -> date | None:
 
 
 def check_date_mismatch(readings: list[PageReading], policy: Policy) -> list[Flag]:
-    """Flag disagreeing admission/discharge dates, inverted stays, or pre-policy prescriptions."""
+    """Flag admission/discharge dates that disagree across pages, or inverted stays."""
     flags: list[Flag] = []
     summaries = [r for r in readings if r.kind is DocKind.DISCHARGE_SUMMARY]
     bills = [r for r in readings if r.kind is DocKind.BILL]
-    prescriptions = [r for r in readings if r.kind is DocKind.PRESCRIPTION]
 
     summary_dates: dict[str, tuple[date, str]] = {}
     for field_name in ("admission_date", "discharge_date"):
@@ -106,26 +102,5 @@ def check_date_mismatch(readings: list[PageReading], policy: Policy) -> list[Fla
                     ),
                 )
             )
-
-    policy_start = cover_start(policy)
-    if policy_start is not None:
-        for rx in prescriptions:
-            rx_raw = certain(rx.fields.get("prescription_date"))
-            rx_date = parse_date(rx_raw)
-            if rx_date is not None and rx_raw is not None and rx_date < policy_start:
-                flags.append(
-                    Flag(
-                        kind=FlagKind.DATE_MISMATCH,
-                        group=Group.MISMATCH,
-                        page_id=rx.page_id,
-                        field="prescription_date",
-                        evidence=rx_raw,
-                        reason=(
-                            f"This prescription is dated {rx_raw}, before your policy began."
-                            " Keep your proposal form ready if you declared this condition."
-                            f" {NEVER_REMOVE}"
-                        ),
-                    )
-                )
 
     return flags

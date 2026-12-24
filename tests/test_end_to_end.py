@@ -49,3 +49,17 @@ def test_perfect_reader_catches_every_planted_issue_and_nothing_else(tmp_path):
     assert overall["false_flag_pack_rate"]["value"] == 0.0
     assert overall["wrong_among_accepted"]["value"] == 0.0
     assert overall["coverage"]["value"] == 1.0
+
+
+def test_heldout_wording_runs_end_to_end_with_recall_left_unpinned(tmp_path):
+    """Held-out recall is a measurement to report, so only the reader side is pinned here."""
+    packs = tmp_path / "packs"
+    generate(packs, n=24, seed=7, heldout=True)
+    store = RecordingStore(tmp_path / "oracle.jsonl")
+    _write_oracle_recordings(packs, store)
+
+    overall = evaluate(packs, GatedReader(ReplayBackend(store)), n_boot=50)["overall"]
+
+    assert 0.0 <= overall["issue_recall"]["value"] <= 1.0
+    assert overall["wrong_among_accepted"]["value"] == 0.0
+    assert overall["coverage"]["value"] == 1.0

@@ -8,11 +8,26 @@ first_inception_date: 01/04/2017
 room_rent_limit_per_day: 5000
 ped_waiting_months: 36
 clauses:
+  # Plain-words summary of the standard Excl01 (a) to (d) wording, not a quote.
   ped:
     clause_id: Excl01
     title: Pre-existing diseases
     page: 14
-    text: Expenses for a pre-existing disease are excluded until the waiting period is over.
+    text: >-
+      (a) Treatment of a pre-existing disease and its direct complications is not paid until
+      36 months of continuous cover have passed since the first policy with the insurer.
+      (b) If the sum insured is raised, the wait starts again for the added amount only.
+      (c) Earlier continuous cover, including cover moved from another insurer, shortens the
+      wait by that much. (d) After the wait, cover for a pre-existing disease depends on it
+      having been declared on the proposal form and accepted by the insurer.
+  moratorium:
+    clause_id: moratorium
+    title: Moratorium period
+    page: 4
+    text: >-
+      After 60 months of continuous cover, the insurer cannot contest a claim or the policy for
+      non-disclosure or misrepresentation, except for established fraud. Policy limits,
+      sub-limits, co-payments and deductibles still apply.
   room_rent:
     clause_id: C3.1
     title: Room rent limit

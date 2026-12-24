@@ -4,15 +4,16 @@ from __future__ import annotations
 
 import re
 
-from ..schema import BillLine, DocKind, Flag, FlagKind, Group, PageReading, Policy
+from ..schema import BillLine, DocKind, Flag, FlagKind, Group, PageReading, Policy, Status
 from .values import certain
 
 _AMOUNT_RE = re.compile(r"^(\d+)(?:\.(\d{2}))?$")
 # A row that restates a total ("Grand Total", "Net Payable (Rs.)"), not a charged item.
 _TOTAL_ROW_RE = re.compile(
-    r"^\s*(?:(?:(?:grand|sub|net)[\s\-]*)?total(?:\s+(?:amount|bill|payable))?"
-    r"|net\s+(?:amount|payable)|amount\s+payable)"
-    r"(?:\s*\(?\s*(?:rs\.?|inr|₹)\s*\)?)?\s*[:.\-]?\s*$",
+    r"^\s*(?:(?:(?:grand|sub|net|gross|bill)[\s\-]*)?total"
+    r"(?:\s+(?:amount|bill|payable|due|in|rs\.?|inr)){0,3}"
+    r"|net\s+(?:amount|payable)|(?:amount|balance)\s+(?:payable|due))"
+    r"(?:\s*\(?\s*(?:in\s+)?(?:rs\.?|inr|₹)\s*\)?)?\s*[:.\-]?\s*$",
     re.IGNORECASE,
 )
 
@@ -56,8 +57,9 @@ def _rupees(paise: int) -> str:
 def check_bill_total(readings: list[PageReading], policy: Policy) -> list[Flag]:
     """Flag bills whose items do not add up to the printed total.
 
-    Only when the total and every item amount are certain; otherwise unreadable.py asks for a
-    check of the uncertain values instead.
+    Only lines whose amount and description both reads agree on are summed. If uncertain lines
+    remain, a mismatch is raised only when the agreed lines alone already exceed the total;
+    otherwise unreadable.py asks for a check of the uncertain lines.
     """
     flags: list[Flag] = []
     for page in readings:
@@ -68,32 +70,29 @@ def check_bill_total(readings: list[PageReading], policy: Policy) -> list[Flag]:
         if total is None:
             continue
 
-        amounts: list[int] = []
-        valid = True
-        for line in items:
-            amount = _paise(certain(line.amount))
-            if amount is None:
-                valid = False
-                break
-            amounts.append(amount)
-
-        if not valid:
+        amounts = [
+            _paise(certain(line.amount)) if line.description_status is Status.ACCEPT else None
+            for line in items
+        ]
+        agreed = [a for a in amounts if a is not None]
+        line_sum = sum(agreed)
+        complete = len(agreed) == len(amounts)
+        if line_sum == total or (not complete and line_sum < total):
             continue
-        line_sum = sum(amounts)
-        if line_sum != total:
-            flags.append(
-                Flag(
-                    kind=FlagKind.BILL_TOTAL_MISMATCH,
-                    group=Group.MISMATCH,
-                    page_id=page.page_id,
-                    field="total",
-                    evidence=f"lines sum {_rupees(line_sum)}, total {_rupees(total)}",
-                    reason=(
-                        "The bill items do not add up to the printed total;"
-                        " ask billing to check the math."
-                    ),
-                )
+        label = "lines sum" if complete else "agreed lines sum"
+        flags.append(
+            Flag(
+                kind=FlagKind.BILL_TOTAL_MISMATCH,
+                group=Group.MISMATCH,
+                page_id=page.page_id,
+                field="total",
+                evidence=f"{label} {_rupees(line_sum)}, total {_rupees(total)}",
+                reason=(
+                    "The bill items do not add up to the printed total;"
+                    " ask billing to check the math."
+                ),
             )
+        )
     return flags
 
 
@@ -116,13 +115,15 @@ def check_room_rent(readings: list[PageReading], policy: Policy) -> list[Flag]:
             flags.append(
                 Flag(
                     kind=FlagKind.ROOM_RENT_OVER_LIMIT,
-                    group=Group.MISMATCH,
+                    group=Group.ASK_HOSPITAL,
                     page_id=page.page_id,
                     field="room_rent_per_day",
                     evidence=rent_text,
                     reason=(
-                        f"Room rent of {_rupees(rent)} per day exceeds your limit of {limit},"
-                        " which can cut other charges too."
+                        f"Your room cost Rs {_rupees(rent)} a day; your policy pays up to"
+                        f" Rs {limit}. The insurer may also cut doctor and nursing charges by"
+                        f" about {round(100 - limit * 10000 / rent)}%. Ask the billing desk to"
+                        " split charges into room, doctor and nursing."
                     ),
                     clause_id=cid,
                 )
@@ -138,6 +139,8 @@ def check_investigation_only(readings: list[PageReading], policy: Policy) -> lis
         items = _items(page)
         if page.kind is not DocKind.BILL or not items:
             continue
+        if any(line.description_status is not Status.ACCEPT for line in items):
+            continue  # a misread item name could hide treatment; unreadable.py asks for a check
         descriptions = [line.description for line in items]
         all_diag_or_stay = all(_DIAGNOSTIC_OR_STAY_RE.search(d) for d in descriptions)
         any_treatment = any(_TREATMENT_RE.search(d) for d in descriptions)
@@ -150,8 +153,10 @@ def check_investigation_only(readings: list[PageReading], policy: Policy) -> lis
                     field="bill_lines",
                     evidence=", ".join(descriptions),
                     reason=(
-                        "The bill lists only tests and stay charges with no treatment,"
-                        " which insurers often reject."
+                        "This bill shows only tests and room charges. Insurers often refuse"
+                        " claims for admissions that were only for tests. If treatment was"
+                        " given, ask the doctor to write in the summary why admission was"
+                        " needed and what treatment was given."
                     ),
                     clause_id=cid,
                 )
