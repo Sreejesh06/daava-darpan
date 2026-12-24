@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from ..schema import Flag, FlagKind, Group, PageReading, Policy, Status
+from ..schema import DocKind, Flag, FlagKind, Group, PageReading, Policy, Status
+from .history import parse_onset
+from .values import certain
 
 RULE_DEPENDENT_FIELDS: frozenset[str] = frozenset(
     {
@@ -49,6 +51,22 @@ def check_unreadable(readings: list[PageReading], policy: Policy) -> list[Flag]:
                         reason=(f"Two readings disagree for {label} on this page; check by eye."),
                     )
                 )
+
+        onset = certain(page.fields.get("onset"))
+        if page.kind is DocKind.DISCHARGE_SUMMARY and onset and parse_onset(onset) is None:
+            flags.append(
+                Flag(
+                    kind=FlagKind.UNREADABLE,
+                    group=Group.CANNOT_READ,
+                    page_id=page.page_id,
+                    field="onset",
+                    evidence=onset,
+                    reason=(
+                        "Could not check when this illness began from the written onset;"
+                        " please check it by eye."
+                    ),
+                )
+            )
 
         for line in page.history_lines:
             if line.status is Status.ABSTAIN:

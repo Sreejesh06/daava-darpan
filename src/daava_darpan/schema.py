@@ -85,6 +85,9 @@ class Policy:
     room_rent_limit_per_day: int | None
     ped_waiting_months: int
     clauses: dict[str, Clause]  # keyed by topic: "ped", "room_rent", "investigation_only"
+    # "Continuous cover since" on the schedule, ported cover included; None means start_date.
+    first_inception_date: str | None = None  # DD/MM/YYYY
+    declared_conditions: tuple[str, ...] = ()  # lower-case short names, e.g. "htn", "diabetes"
 
 
 class FlagKind(str, Enum):
@@ -103,6 +106,7 @@ class Group(str, Enum):
     ASK_HOSPITAL = "ask_hospital"  # the doctor or billing desk can correct it before discharge
     MISMATCH = "mismatch"
     CANNOT_READ = "cannot_read"
+    INFO = "info"  # nothing to do; shown so the family knows where they stand
 
 
 @dataclass(frozen=True)

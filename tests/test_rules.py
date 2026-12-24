@@ -205,11 +205,12 @@ def test_ped_phrase_skips_abstain_and_handles_missing_clause() -> None:
         fields={},
         history_lines=[
             _abstain("s1"),
-            _val("Chronic cough", "s1", Status.REVIEW),
+            _val("Chronic asthma", "s1", Status.REVIEW),  # reads disagree: unreadable.py says so
+            _val("Chronic cough", "s1"),
         ],
     )
     flags = check_ped_phrase([page], _policy(include_clauses=False))
-    assert len(flags) == 1
+    assert [f.evidence for f in flags] == ["Chronic cough"]
     assert flags[0].clause_id is None
 
 

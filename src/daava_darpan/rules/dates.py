@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import calendar
 import re
 from datetime import date, datetime
 
@@ -24,6 +25,24 @@ def parse_date(text: str | None) -> date | None:
         return datetime.strptime(cleaned, "%d/%m/%Y").date()
     except ValueError:
         return None
+
+
+def add_months(d: date, months: int) -> date:
+    """Move by calendar months, clamping the day to the month's length (31 Jan + 1 = 28/29 Feb)."""
+    years, month0 = divmod(d.month - 1 + months, 12)
+    year = d.year + years
+    return date(year, month0 + 1, min(d.day, calendar.monthrange(year, month0 + 1)[1]))
+
+
+def months_between(start: date, end: date) -> int:
+    """Whole calendar months from start to end."""
+    months = (end.year - start.year) * 12 + end.month - start.month
+    return months - 1 if add_months(start, months) > end else months
+
+
+def cover_start(policy: Policy) -> date | None:
+    """First day of continuous cover: first inception (ported cover included), else start date."""
+    return parse_date(policy.first_inception_date or policy.start_date)
 
 
 def _readable_text(val: Value | None) -> str | None:
@@ -93,7 +112,7 @@ def check_date_mismatch(readings: list[PageReading], policy: Policy) -> list[Fla
                 )
             )
 
-    policy_start = parse_date(policy.start_date)
+    policy_start = cover_start(policy)
     if policy_start is not None:
         for rx in prescriptions:
             rx_raw = _readable_text(rx.fields.get("prescription_date"))
