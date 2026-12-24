@@ -13,6 +13,7 @@ from .content import (
     ISSUE_PLANTERS,
     PLANTABLE_KINDS,
     POLICY_UIN,
+    POLICY_UINS,
     PackContent,
     build_clean_pack,
 )
@@ -20,6 +21,10 @@ from .degrade import simulate_photo
 from .render import render_page
 
 MIN_PER_KIND_AT_24 = 3
+# Planted relative to SAMPLE-HEALTH-001's start date; longer cover would rightly not flag them.
+COVER_DEPENDENT_KINDS = frozenset(
+    {FlagKind.PED_PHRASE, FlagKind.ONSET_BEFORE_POLICY, FlagKind.DATE_MISMATCH}
+)
 
 
 def _plan_pack_issues(n: int, clean_share: float, rng: random.Random) -> list[list[FlagKind]]:
@@ -139,7 +144,8 @@ def generate(
     for idx, kinds in enumerate(plans, start=1):
         pack_id = f"pack_{idx:0{width}d}"
         pack_rng = random.Random(rng.randrange(1 << 32))
-        pack = build_clean_pack(pack_id, pack_rng)
+        uin = POLICY_UIN if COVER_DEPENDENT_KINDS & set(kinds) else pack_rng.choice(POLICY_UINS)
+        pack = build_clean_pack(pack_id, pack_rng, policy_uin=uin)
         issues = _apply_issues(pack, kinds, pack_rng)
 
         rendered = {
@@ -153,7 +159,7 @@ def generate(
             photo_pack = PackContent(
                 pack_id=f"{pack_id}_photo",
                 pages=pack.pages,
-                policy_uin=POLICY_UIN,
+                policy_uin=pack.policy_uin,
             )
             degraded = {
                 pid: simulate_photo(img, random.Random(pack_rng.randrange(1 << 32)))

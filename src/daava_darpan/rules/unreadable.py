@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from ..schema import Flag, FlagKind, Group, PageReading, Policy, Status
+from ..schema import DocKind, Flag, FlagKind, Group, PageReading, Policy, Status
+from .history import parse_onset
+from .values import certain
 
 RULE_DEPENDENT_FIELDS: frozenset[str] = frozenset(
     {
@@ -50,6 +52,22 @@ def check_unreadable(readings: list[PageReading], policy: Policy) -> list[Flag]:
                     )
                 )
 
+        onset = certain(page.fields.get("onset"))
+        if page.kind is DocKind.DISCHARGE_SUMMARY and onset and parse_onset(onset) is None:
+            flags.append(
+                Flag(
+                    kind=FlagKind.UNREADABLE,
+                    group=Group.CANNOT_READ,
+                    page_id=page.page_id,
+                    field="onset",
+                    evidence=onset,
+                    reason=(
+                        "Could not check when this illness began from the written onset;"
+                        " please check it by eye."
+                    ),
+                )
+            )
+
         for line in page.history_lines:
             if line.status is Status.ABSTAIN:
                 flags.append(
@@ -63,6 +81,17 @@ def check_unreadable(readings: list[PageReading], policy: Policy) -> list[Flag]:
                             "Could not read a past history line clearly on this page;"
                             " please check by eye."
                         ),
+                    )
+                )
+            elif line.status is Status.REVIEW:
+                flags.append(
+                    Flag(
+                        kind=FlagKind.UNREADABLE,
+                        group=Group.CANNOT_READ,
+                        page_id=page.page_id,
+                        field="history_lines",
+                        evidence=line.text or "(two readings disagree)",
+                        reason="Two readings disagree for a past history line; check by eye.",
                     )
                 )
 
