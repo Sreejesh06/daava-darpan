@@ -8,15 +8,14 @@ from collections.abc import Callable
 from itertools import zip_longest
 from pathlib import Path
 
-from ..normalize import normalize_amount, normalize_date
+from ..normalize import YESNO_FIELDS, normalize_amount, normalize_date, normalize_yesno
 from ..schema import FIELDS, BillLine, DocKind, PageReading, Status, Value
 from .backends import Backend
 from .prompts import BILL_ITEMS_LABEL, HISTORY_LABEL, LABELS, prompts_for
 
 _DATE_FIELDS = frozenset({"admission_date", "discharge_date", "bill_date", "prescription_date"})
 _AMOUNT_FIELDS = frozenset({"total", "room_rent_per_day"})
-_YESNO_FIELDS = frozenset({"hospital_stamp", "doctor_signature"})
-_SHORT_FIELDS = _DATE_FIELDS | _AMOUNT_FIELDS | _YESNO_FIELDS
+_SHORT_FIELDS = _DATE_FIELDS | _AMOUNT_FIELDS | YESNO_FIELDS
 
 _FENCE_RE = re.compile(r"```[a-zA-Z0-9_-]*")
 
@@ -31,14 +30,12 @@ _NOT_READ = frozenset(
 _TAG_RE = re.compile(r"<\s*[a-z][a-z _-]*>", re.IGNORECASE)
 _ABSTAIN_RE = re.compile(
     r"\b(?:can'?t|cannot|can not|could not|couldn'?t) (?:read|see|make out)"
-    r"|\btoo (?:blurred|blurry|faded|dark)\b|\bnot (?:legible|clear|readable|visible)\b"
+    r"|\btoo (?:blurred|blurry|faded|dark)\b|\bnot (?:legible|clear|readable)\b"
     r"|\bunable to (?:read|see|determine|make out)\b|\bi (?:don'?t|do not) know\b",
     re.IGNORECASE,
 )
 # Dates, amounts and yes/no answers are short; a long sentence there is the model explaining.
 _MAX_SHORT_WORDS = 12
-_YES = frozenset({"yes", "present", "true", "available", "signed", "stamped", "yes, present"})
-_NO = frozenset({"no", "absent", "false", "not present", "missing", "no, absent"})
 _HISTORY = "history"
 _ITEMS = "items"
 
@@ -96,17 +93,6 @@ def _is_readable(raw: str | None, short: bool = False) -> bool:
 
 def _normalize_text(raw: str) -> str:
     return " ".join(raw.split()).casefold()
-
-
-def _normalize_text_field(field_name: str, raw: str) -> tuple[str, str]:
-    """Return (comparison_key, canonical_value) for non-date, non-amount readable fields."""
-    if field_name in _YESNO_FIELDS:
-        folded = raw.strip().rstrip(".").casefold()
-        if folded in _YES:
-            return "yes", "yes"
-        if folded in _NO:
-            return "no", "no"
-    return _normalize_text(raw), raw.strip()
 
 
 def _coerce_scalar(value: object) -> str | None:
@@ -173,7 +159,7 @@ def _gate_parsed(
     raw_b: str,
     page_id: str,
 ) -> Value:
-    """Gate two readable date or amount strings; never ACCEPT if either fails to parse."""
+    """Gate two readable date, amount or yes/no strings; never ACCEPT if either fails to parse."""
     parsed_a = normalizer(raw_a)
     parsed_b = normalizer(raw_b)
     if parsed_a is None or parsed_b is None:
@@ -196,10 +182,10 @@ def _gate_field(field_name: str, raw_a: str | None, raw_b: str | None, page_id: 
         return _gate_parsed(normalize_date, raw_a, raw_b, page_id)
     if field_name in _AMOUNT_FIELDS:
         return _gate_parsed(normalize_amount, raw_a, raw_b, page_id)
-    norm_a, value_a = _normalize_text_field(field_name, raw_a)
-    norm_b, _ = _normalize_text_field(field_name, raw_b)
-    status = Status.ACCEPT if norm_a == norm_b else Status.REVIEW
-    return Value(text=value_a, status=status, page_id=page_id, reads=(raw_a, raw_b))
+    if field_name in YESNO_FIELDS:
+        return _gate_parsed(normalize_yesno, raw_a, raw_b, page_id)
+    status = Status.ACCEPT if _normalize_text(raw_a) == _normalize_text(raw_b) else Status.REVIEW
+    return Value(text=raw_a.strip(), status=status, page_id=page_id, reads=(raw_a, raw_b))
 
 
 def _gate_history(a_lines: list[str], b_lines: list[str], page_id: str) -> list[Value]:

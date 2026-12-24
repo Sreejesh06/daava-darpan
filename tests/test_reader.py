@@ -338,6 +338,27 @@ def test_long_text_is_still_read_for_free_text_fields() -> None:
     assert gated.text == raw
 
 
+@pytest.mark.parametrize(
+    ("raw_a", "raw_b", "status", "text"),
+    [
+        ("Yes, a round stamp is present", "yes", Status.ACCEPT, "yes"),
+        ("Present", "stamped", Status.ACCEPT, "yes"),
+        ("not signed", "no", Status.ACCEPT, "no"),
+        ("Unsigned", "No signature", Status.ACCEPT, "no"),
+        ("not signed", "signed", Status.REVIEW, "no"),
+        ("yes", "maybe", Status.REVIEW, "yes"),
+        ("faint mark", "yes", Status.REVIEW, "faint mark"),
+    ],
+)
+def test_yes_no_fields_use_shared_normaliser(
+    raw_a: str, raw_b: str, status: Status, text: str
+) -> None:
+    for field_name in ("hospital_stamp", "doctor_signature"):
+        gated = _gate_field(field_name, raw_a, raw_b, "p1")
+        assert (gated.status, gated.text) == (status, text)
+        assert gated.reads == (raw_a, raw_b)
+
+
 def test_bill_lines_paired_by_position_and_unparseable_fallback(tmp_path: Path) -> None:
     image = _make_image(tmp_path)
 

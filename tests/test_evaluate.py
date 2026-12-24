@@ -93,10 +93,20 @@ def test_normalise_dates_amounts_yes_no_and_text() -> None:
     assert ev.normalise("12.345") == "12.345"
     assert ev.normalise("10 days") == "10 days"
 
-    for raw in ("yes", "YES.", "  Present ", "Signed", "stamped", "true"):
-        assert ev.normalise(raw) == "yes"
-    for raw in ("no", "No!", "absent", "Missing", "unsigned", "not stamped"):
-        assert ev.normalise(raw) == "no"
+    for raw in (
+        "yes",
+        "YES.",
+        "  Present ",
+        "Signed",
+        "stamped",
+        "true",
+        "Yes, a stamp is present",
+    ):
+        assert ev.normalise(raw, "hospital_stamp") == "yes"
+    for raw in ("no", "No!", "absent", "Missing", "unsigned", "not stamped", "Not signed"):
+        assert ev.normalise(raw, "doctor_signature") == "no"
+    # Yes/no mapping applies only to yes/no fields.
+    assert ev.normalise("No significant illness", "diagnosis") == "no significant illness"
 
     assert ev.normalise("  Acute   Fever \n ") == "acute fever"
 
