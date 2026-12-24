@@ -6,7 +6,7 @@ import re
 from datetime import timedelta
 
 from ..schema import DocKind, Flag, FlagKind, Group, PageReading, Policy, Status
-from .dates import parse_date
+from .dates import NEVER_REMOVE, parse_date
 
 _PED_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\bk\s*[/.\-\s]?\s*c\s*[/.\-\s]?\s*o\b", re.IGNORECASE),
@@ -35,6 +35,13 @@ _ONSET_PART_RE = re.compile(
     re.IGNORECASE,
 )
 _NEGATIVE_NUM_RE = re.compile(r"-\s*\d")
+
+_BOTH_BRANCHES = (
+    "If it is true, do not change it: check you declared it when buying the policy,"
+    " and ask the doctor to note whether it is related to this admission."
+    " If it is wrong, ask the treating doctor to fix the record in writing, with the real date."
+)
+_ONSET_ACCURACY = "Ask the doctor only to make sure the written duration is accurate."
 
 
 def _clause_id(policy: Policy, topic: str) -> str | None:
@@ -94,8 +101,8 @@ def check_ped_phrase(readings: list[PageReading], policy: Policy) -> list[Flag]:
                         field="history_lines",
                         evidence=line.text,
                         reason=(
-                            "This history line reads like a long-standing condition;"
-                            " ask the doctor to clarify if it is recent."
+                            "This history line reads like a long-standing condition."
+                            f" {_BOTH_BRANCHES} {NEVER_REMOVE}"
                         ),
                         clause_id=cid,
                     )
@@ -138,8 +145,8 @@ def check_onset_before_policy(readings: list[PageReading], policy: Policy) -> li
                     field="onset",
                     evidence=onset_val.text,
                     reason=(
-                        "The written symptom duration goes back before your policy started;"
-                        " confirm it with the doctor."
+                        "The written symptom duration goes back before your policy started."
+                        f" {_ONSET_ACCURACY} {NEVER_REMOVE}"
                     ),
                     clause_id=cid,
                 )

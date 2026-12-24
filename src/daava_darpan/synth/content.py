@@ -253,13 +253,12 @@ def plant_onset_before_policy(pack: PackContent, rng: random.Random) -> PlantedI
 
 
 def plant_date_mismatch(pack: PackContent, rng: random.Random) -> PlantedIssue:
-    """Introduce a date discrepancy on the bill admission date or prescription year."""
+    """Date the prescription genuinely before cover began, or shift the bill admission date."""
     rx = pack.page_of(DocKind.PRESCRIPTION)
     if rx is not None and rng.random() < 0.45:
-        orig = parse_date(rx.fields["prescription_date"])
-        # Year typo before policy start (01/04/2024); clamp Feb 29 to Feb 28 for non-leap 2023.
-        day = 28 if (orig.month == 2 and orig.day == 29) else orig.day
-        rx.fields["prescription_date"] = format_date(date(2023, orig.month, day))
+        # An older prescription for the same patient, written before the policy started.
+        earlier = POLICY_START - timedelta(days=rng.randint(30, 400))
+        rx.fields["prescription_date"] = format_date(earlier)
         return PlantedIssue(FlagKind.DATE_MISMATCH, rx.page_id, "prescription_date")
 
     bill = pack.page_of(DocKind.BILL)

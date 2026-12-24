@@ -9,6 +9,9 @@ from ..schema import DocKind, Flag, FlagKind, Group, PageReading, Policy, Status
 
 _DATE_RE = re.compile(r"^\d{1,2}/\d{1,2}/\d{4}$")
 
+# Closing line of every reason about medical history: the tool asks for accuracy, never removal.
+NEVER_REMOVE = "Never ask for true history to be removed."
+
 
 def parse_date(text: str | None) -> date | None:
     """Parse a DD/MM/YYYY string into a date, returning None if invalid."""
@@ -104,8 +107,9 @@ def check_date_mismatch(readings: list[PageReading], policy: Policy) -> list[Fla
                         field="prescription_date",
                         evidence=rx_raw,
                         reason=(
-                            "Prescription date is before your policy started;"
-                            " may be a typo in the year, ask the doctor to correct it."
+                            f"This prescription is dated {rx_raw}, before your policy began."
+                            " Keep your proposal form ready if you declared this condition."
+                            f" {NEVER_REMOVE}"
                         ),
                     )
                 )

@@ -61,10 +61,15 @@ def _abstain(page_id: str = "p1") -> Value:
     return Value(text=None, status=Status.ABSTAIN, page_id=page_id)
 
 
+# History reasons carry both branches (true / wrong) and the closing line, so they run longer.
+_HISTORY_FIELDS = {"history_lines", "onset", "prescription_date"}
+
+
 def _assert_reason_concise(flags: list[Flag]) -> None:
     for flag in flags:
         assert flag.evidence
-        assert len(flag.reason.split()) < 25
+        is_history = flag.kind is not FlagKind.UNREADABLE and flag.field in _HISTORY_FIELDS
+        assert len(flag.reason.split()) < (75 if is_history else 25)
 
 
 # --- ALL_RULES & pipeline integration ---
@@ -337,7 +342,7 @@ def test_date_mismatch_prescription_before_policy() -> None:
     assert flag.page_id == "rx1"
     assert flag.field == "prescription_date"
     assert flag.evidence == "10/06/2023"
-    assert "typo" in flag.reason.lower()
+    assert "10/06/2023" in flag.reason and "typo" not in flag.reason.lower()
     _assert_reason_concise(flags)
 
 
