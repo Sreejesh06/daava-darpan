@@ -902,3 +902,73 @@ def test_review_values_never_drive_actionable_flags() -> None:
     keys = [(f.page_id, f.field) for f in flags]
     assert len(keys) == len(set(keys))  # one please-check flag per field
     assert ("s1", "history_lines") in keys
+
+
+# --- bill totals: total rows and uncertain lines ---
+
+
+def _bill(total: str, lines: list[tuple[str, Value]]) -> PageReading:
+    return PageReading(
+        page_id="b1",
+        kind=DocKind.BILL,
+        fields={"total": _val(total, "b1")},
+        bill_lines=[BillLine(desc, amount) for desc, amount in lines],
+    )
+
+
+@pytest.mark.parametrize(
+    "total_row",
+    [
+        "Total",
+        "TOTAL",
+        "Grand Total",
+        "Sub Total",
+        "Subtotal",
+        "Net Amount",
+        "Amount Payable",
+        "Net Payable",
+        "Total Amount (Rs.)",
+        "Grand Total:",
+    ],
+)
+def test_total_row_inside_the_table_is_not_summed(total_row: str) -> None:
+    bill = _bill(
+        "12000",
+        [
+            ("Room Charges", _val("5000", "b1")),
+            ("Pharmacy", _val("7000", "b1")),
+            (total_row, _val("12000", "b1")),
+        ],
+    )
+    assert check_bill_total([bill], _policy()) == []
+
+
+def test_item_named_total_is_still_summed() -> None:
+    bill = _bill(
+        "150000",
+        [("Total Knee Replacement", _val("140000", "b1")), ("Room", _val("10000", "b1"))],
+    )
+    assert check_bill_total([bill], _policy()) == []
+    [flag] = check_bill_total(
+        [_bill("10000", [("Total Knee Replacement", _val("140000"))])], _policy()
+    )
+    assert flag.kind is FlagKind.BILL_TOTAL_MISMATCH
+
+
+def test_uncertain_line_with_mismatch_is_left_to_the_please_check_flag() -> None:
+    bill = _bill(
+        "12000",
+        [("Room Charges", _review("5000", "b1")), ("Pharmacy", _val("6000", "b1"))],
+    )
+    assert check_bill_total([bill], _policy()) == []
+    assert [f.field for f in check_pack([bill], _policy())] == ["bill_lines"]
+
+
+def test_total_row_does_not_block_investigation_only() -> None:
+    bill = _bill(
+        "3000",
+        [("Room Rent", _val("1800", "b1")), ("CBC", _val("1200", "b1")), ("Total", _val("3000"))],
+    )
+    assert [f.kind for f in check_investigation_only([bill], _policy())] == [
+        FlagKind.INVESTIGATION_ONLY
+    ]

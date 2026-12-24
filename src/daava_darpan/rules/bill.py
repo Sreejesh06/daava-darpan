@@ -4,10 +4,17 @@ from __future__ import annotations
 
 import re
 
-from ..schema import DocKind, Flag, FlagKind, Group, PageReading, Policy
+from ..schema import BillLine, DocKind, Flag, FlagKind, Group, PageReading, Policy
 from .values import certain
 
 _AMOUNT_RE = re.compile(r"^(\d+)(?:\.(\d{2}))?$")
+# A row that restates a total ("Grand Total", "Net Payable (Rs.)"), not a charged item.
+_TOTAL_ROW_RE = re.compile(
+    r"^\s*(?:(?:(?:grand|sub|net)[\s\-]*)?total(?:\s+(?:amount|bill|payable))?"
+    r"|net\s+(?:amount|payable)|amount\s+payable)"
+    r"(?:\s*\(?\s*(?:rs\.?|inr|₹)\s*\)?)?\s*[:.\-]?\s*$",
+    re.IGNORECASE,
+)
 
 # Word boundaries prevent short tokens like "ct" or "ot" from matching inside longer words.
 _DIAGNOSTIC_OR_STAY_RE = re.compile(
@@ -38,15 +45,24 @@ def _paise(text: str | None) -> int | None:
     return int(match.group(1)) * 100 + int(match.group(2) or 0)
 
 
+def _items(page: PageReading) -> list[BillLine]:
+    return [line for line in page.bill_lines if not _TOTAL_ROW_RE.match(line.description)]
+
+
 def _rupees(paise: int) -> str:
     return f"{paise // 100}" if paise % 100 == 0 else f"{paise // 100}.{paise % 100:02d}"
 
 
 def check_bill_total(readings: list[PageReading], policy: Policy) -> list[Flag]:
-    """Flag bills whose line amounts do not add up to the printed total."""
+    """Flag bills whose items do not add up to the printed total.
+
+    Only when the total and every item amount are certain; otherwise unreadable.py asks for a
+    check of the uncertain values instead.
+    """
     flags: list[Flag] = []
     for page in readings:
-        if page.kind is not DocKind.BILL or not page.bill_lines:
+        items = _items(page)
+        if page.kind is not DocKind.BILL or not items:
             continue
         total = _paise(certain(page.fields.get("total")))
         if total is None:
@@ -54,7 +70,7 @@ def check_bill_total(readings: list[PageReading], policy: Policy) -> list[Flag]:
 
         amounts: list[int] = []
         valid = True
-        for line in page.bill_lines:
+        for line in items:
             amount = _paise(certain(line.amount))
             if amount is None:
                 valid = False
@@ -119,9 +135,10 @@ def check_investigation_only(readings: list[PageReading], policy: Policy) -> lis
     flags: list[Flag] = []
     cid = _clause_id(policy, "investigation_only")
     for page in readings:
-        if page.kind is not DocKind.BILL or not page.bill_lines:
+        items = _items(page)
+        if page.kind is not DocKind.BILL or not items:
             continue
-        descriptions = [line.description for line in page.bill_lines]
+        descriptions = [line.description for line in items]
         all_diag_or_stay = all(_DIAGNOSTIC_OR_STAY_RE.search(d) for d in descriptions)
         any_treatment = any(_TREATMENT_RE.search(d) for d in descriptions)
         if all_diag_or_stay and not any_treatment:
