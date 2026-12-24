@@ -12,28 +12,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from . import pipeline, policy, schema
-from .normalize import normalize_amount, normalize_date
+from .normalize import YESNO_FIELDS, normalize_amount, normalize_date, normalize_yesno
 
 if TYPE_CHECKING:
     from .reader.backends import MissingRecording
 
 SCALAR_FIELDS: frozenset[str] = frozenset(
     name for names in schema.FIELDS.values() for name in names
-)
-
-_YES_TOKENS = frozenset({"yes", "y", "true", "present", "signed", "stamped"})
-_NO_TOKENS = frozenset(
-    {
-        "no",
-        "n",
-        "false",
-        "absent",
-        "missing",
-        "unsigned",
-        "not present",
-        "not signed",
-        "not stamped",
-    }
 )
 
 _METRIC_KEYS = (
@@ -49,16 +34,15 @@ _METRIC_KEYS = (
 )
 
 
-def normalise(text: str) -> str:
-    """Normalise dates, rupee amounts, yes/no answers, whitespace and case."""
+def normalise(text: str, field_name: str | None = None) -> str:
+    """Normalise dates, rupee amounts, whitespace and case, and yes/no answers for yes/no fields."""
     cleaned = " ".join(text.strip().split()).casefold()
     if not cleaned:
         return ""
-    token = cleaned.rstrip(".,!")
-    if token in _YES_TOKENS:
-        return "yes"
-    if token in _NO_TOKENS:
-        return "no"
+    if field_name in YESNO_FIELDS:
+        answer = normalize_yesno(text)
+        if answer is not None:
+            return answer
     parsed_date = normalize_date(text)
     if parsed_date is not None:
         return parsed_date
@@ -134,7 +118,7 @@ def _score_pack(
             matched = (
                 val is not None
                 and val.text is not None
-                and normalise(val.text) == normalise(truth_text)
+                and normalise(val.text, field_name) == normalise(truth_text, field_name)
             )
             if matched:
                 stats.n_correct += 1

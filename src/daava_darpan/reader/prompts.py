@@ -49,8 +49,11 @@ def _labels(kind: DocKind) -> list[str]:
 
 def _key_value_prompt(kind: DocKind) -> PromptSpec:
     *rest, last = _labels(kind)
-    text = f"Extract the {', '.join(rest)} and {last} as JSON."
-    return PromptSpec(prompt_id=f"{kind.value}.json.v2", text=text)
+    text = (
+        f"Extract the {', '.join(rest)} and {last} as JSON."
+        " If a value cannot be read, write exactly unreadable as its value."
+    )
+    return PromptSpec(prompt_id=f"{kind.value}.json.v3", text=text)
 
 
 def _question_prompt(kind: DocKind) -> PromptSpec:
@@ -61,7 +64,7 @@ def _question_prompt(kind: DocKind) -> PromptSpec:
     elif kind is DocKind.BILL:
         text += " Then write each bill item as item: <description> | <amount>."
     text += " If a value cannot be read, write unreadable instead of guessing."
-    return PromptSpec(prompt_id=f"{kind.value}.lines.v2", text=text)
+    return PromptSpec(prompt_id=f"{kind.value}.lines.v3", text=text)
 
 
 def prompts_for(kind: DocKind) -> tuple[PromptSpec, PromptSpec]:

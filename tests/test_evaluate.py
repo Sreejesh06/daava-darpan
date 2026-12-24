@@ -73,9 +73,9 @@ def test_normalise_dates_amounts_yes_no_and_text() -> None:
     for raw in ("05/04/2024", "5-4-2024", "05.04.2024"):
         assert ev.normalise(raw) == "05/04/2024"
     assert ev.normalise("05/04/2024") != ev.normalise("04/05/2024")
-    # Two-digit years are never expanded.
-    assert ev.normalise("5/4/24") == "5/4/24"
-    assert ev.normalise("5/4/24") != "05/04/2024"
+    # Two-digit years are read as 20YY.
+    assert ev.normalise("5/4/24") == "05/04/2024"
+    assert ev.normalise("2024-04-05") == "05/04/2024"
 
     for raw in (
         "45000",
@@ -93,10 +93,20 @@ def test_normalise_dates_amounts_yes_no_and_text() -> None:
     assert ev.normalise("12.345") == "12.345"
     assert ev.normalise("10 days") == "10 days"
 
-    for raw in ("yes", "YES.", "  Present ", "Signed", "stamped", "true"):
-        assert ev.normalise(raw) == "yes"
-    for raw in ("no", "No!", "absent", "Missing", "unsigned", "not stamped"):
-        assert ev.normalise(raw) == "no"
+    for raw in (
+        "yes",
+        "YES.",
+        "  Present ",
+        "Signed",
+        "stamped",
+        "true",
+        "Yes, a stamp is present",
+    ):
+        assert ev.normalise(raw, "hospital_stamp") == "yes"
+    for raw in ("no", "No!", "absent", "Missing", "unsigned", "not stamped", "Not signed"):
+        assert ev.normalise(raw, "doctor_signature") == "no"
+    # Yes/no mapping applies only to yes/no fields.
+    assert ev.normalise("No significant illness", "diagnosis") == "no significant illness"
 
     assert ev.normalise("  Acute   Fever \n ") == "acute fever"
 

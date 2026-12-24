@@ -5,17 +5,17 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
-from itertools import zip_longest
+from difflib import SequenceMatcher
 from pathlib import Path
 
-from ..normalize import normalize_amount, normalize_date
+from ..normalize import YESNO_FIELDS, normalize_amount, normalize_date, normalize_yesno
 from ..schema import FIELDS, BillLine, DocKind, PageReading, Status, Value
 from .backends import Backend
 from .prompts import BILL_ITEMS_LABEL, HISTORY_LABEL, LABELS, prompts_for
 
 _DATE_FIELDS = frozenset({"admission_date", "discharge_date", "bill_date", "prescription_date"})
 _AMOUNT_FIELDS = frozenset({"total", "room_rent_per_day"})
-_YESNO_FIELDS = frozenset({"hospital_stamp", "doctor_signature"})
+_SHORT_FIELDS = _DATE_FIELDS | _AMOUNT_FIELDS | YESNO_FIELDS
 
 _FENCE_RE = re.compile(r"```[a-zA-Z0-9_-]*")
 
@@ -27,8 +27,18 @@ _NOT_READ = frozenset(
         "i dont know", "i do not know",
     }
 )  # fmt: skip
-_YES = frozenset({"yes", "present", "true", "available", "signed", "stamped", "yes, present"})
-_NO = frozenset({"no", "absent", "false", "not present", "missing", "no, absent"})
+_TAG_RE = re.compile(r"<\s*[a-z][a-z _-]*>", re.IGNORECASE)
+_ABSTAIN_RE = re.compile(
+    r"\b(?:can'?t|cannot|can not|could not|couldn'?t) (?:read|see|make out)"
+    r"|\btoo (?:blurred|blurry|faded|dark)\b|\bnot (?:legible|readable)\b"
+    r"|\b(?:writing|handwriting|text|image|photo|page|print)\b[^.]{0,20}\b(?:not clear|unclear)\b"
+    r"|\bunable to (?:read|see|determine|make out)\b|\bi (?:don'?t|do not) know\b",
+    re.IGNORECASE,
+)
+# "Not clear" is ordinary clinical wording ("etiology not clear"), so only short fields drop it.
+_SHORT_ABSTAIN_RE = re.compile(r"\b(?:not clear|unclear)\b", re.IGNORECASE)
+# Dates, amounts and yes/no answers are short; a long sentence there is the model explaining.
+_MAX_SHORT_WORDS = 12
 _HISTORY = "history"
 _ITEMS = "items"
 
@@ -72,26 +82,22 @@ def _field_for(key: str) -> str | None:
     return _KEYS.get(_canon(key))
 
 
-def _is_readable(raw: str | None) -> bool:
+def _is_readable(raw: str | None, short: bool = False) -> bool:
+    """False for empty values and the ways a model says it could not read one."""
     if raw is None:
         return False
-    cleaned = raw.strip().rstrip(".").strip()
-    return bool(cleaned) and cleaned.casefold() not in _NOT_READ
+    cleaned = raw.replace("\u2019", "'").strip().rstrip(".").strip()
+    if not cleaned or cleaned.casefold() in _NOT_READ:
+        return False
+    if _TAG_RE.search(cleaned) or _ABSTAIN_RE.search(cleaned):
+        return False
+    if short and _SHORT_ABSTAIN_RE.search(cleaned):
+        return False
+    return not (short and len(cleaned.split()) > _MAX_SHORT_WORDS)
 
 
 def _normalize_text(raw: str) -> str:
     return " ".join(raw.split()).casefold()
-
-
-def _normalize_text_field(field_name: str, raw: str) -> tuple[str, str]:
-    """Return (comparison_key, canonical_value) for non-date, non-amount readable fields."""
-    if field_name in _YESNO_FIELDS:
-        folded = raw.strip().rstrip(".").casefold()
-        if folded in _YES:
-            return "yes", "yes"
-        if folded in _NO:
-            return "no", "no"
-    return _normalize_text(raw), raw.strip()
 
 
 def _coerce_scalar(value: object) -> str | None:
@@ -158,7 +164,7 @@ def _gate_parsed(
     raw_b: str,
     page_id: str,
 ) -> Value:
-    """Gate two readable date or amount strings; never ACCEPT if either fails to parse."""
+    """Gate two readable date, amount or yes/no strings; never ACCEPT if either fails to parse."""
     parsed_a = normalizer(raw_a)
     parsed_b = normalizer(raw_b)
     if parsed_a is None or parsed_b is None:
@@ -173,17 +179,18 @@ def _gate_parsed(
 
 
 def _gate_field(field_name: str, raw_a: str | None, raw_b: str | None, page_id: str) -> Value:
-    if not _is_readable(raw_a) or not _is_readable(raw_b):
+    short = field_name in _SHORT_FIELDS
+    if not _is_readable(raw_a, short) or not _is_readable(raw_b, short):
         return Value(text=None, status=Status.ABSTAIN, page_id=page_id, reads=(raw_a, raw_b))
     assert raw_a is not None and raw_b is not None
     if field_name in _DATE_FIELDS:
         return _gate_parsed(normalize_date, raw_a, raw_b, page_id)
     if field_name in _AMOUNT_FIELDS:
         return _gate_parsed(normalize_amount, raw_a, raw_b, page_id)
-    norm_a, value_a = _normalize_text_field(field_name, raw_a)
-    norm_b, _ = _normalize_text_field(field_name, raw_b)
-    status = Status.ACCEPT if norm_a == norm_b else Status.REVIEW
-    return Value(text=value_a, status=status, page_id=page_id, reads=(raw_a, raw_b))
+    if field_name in YESNO_FIELDS:
+        return _gate_parsed(normalize_yesno, raw_a, raw_b, page_id)
+    status = Status.ACCEPT if _normalize_text(raw_a) == _normalize_text(raw_b) else Status.REVIEW
+    return Value(text=raw_a.strip(), status=status, page_id=page_id, reads=(raw_a, raw_b))
 
 
 def _gate_history(a_lines: list[str], b_lines: list[str], page_id: str) -> list[Value]:
@@ -243,7 +250,7 @@ def _extract_a_bill_lines(a_raw_lines: object) -> list[tuple[str, str | None]]:
         raw_desc = next((by_canon[k] for k in _DESC_KEYS if k in by_canon), None)
         desc = str(raw_desc).strip() if raw_desc is not None else ""
         raw_amt = _coerce_scalar(next((by_canon[k] for k in _AMOUNT_KEYS if k in by_canon), None))
-        if not desc and not _is_readable(raw_amt):
+        if not desc and not _is_readable(raw_amt, short=True):
             continue
         items.append((desc, raw_amt))
     return items
@@ -254,12 +261,61 @@ def _single_read_amount(
     reads: tuple[str | None, str | None],
     page_id: str,
 ) -> Value:
-    if not _is_readable(raw_amt):
+    if not _is_readable(raw_amt, short=True):
         return Value(text=None, status=Status.ABSTAIN, page_id=page_id, reads=reads)
     assert raw_amt is not None
     parsed = normalize_amount(raw_amt)
     text = parsed if parsed is not None else raw_amt.strip()
     return Value(text=text, status=Status.REVIEW, page_id=page_id, reads=reads)
+
+
+_PAIR_RATIO = 0.6
+
+
+def _desc_key(desc: str) -> str:
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", desc.casefold()).split())
+
+
+def _amount_key(raw_amt: str | None) -> str | None:
+    return normalize_amount(raw_amt) if _is_readable(raw_amt, short=True) else None
+
+
+def _pair_bill_lines(
+    a_items: list[tuple[str, str | None]],
+    b_items: list[tuple[str, str]],
+) -> list[int | None]:
+    """For each read A line, the index of its read B line, matched by content not position.
+
+    Passes: same amount and similar description, then similar description, then same amount.
+    Description comes before amount alone so two lines whose amounts the reads swap stay apart.
+    """
+    a_keys = [(_desc_key(d), _amount_key(amt)) for d, amt in a_items]
+    b_keys = [(_desc_key(d), _amount_key(amt)) for d, amt in b_items]
+
+    def ratio(i: int, j: int) -> float:
+        desc_a, desc_b = a_keys[i][0], b_keys[j][0]
+        return SequenceMatcher(None, desc_a, desc_b).ratio() if desc_a and desc_b else 0.0
+
+    def same_amount(i: int, j: int) -> bool:
+        return a_keys[i][1] is not None and a_keys[i][1] == b_keys[j][1]
+
+    passes: tuple[Callable[[int, int], bool], ...] = (
+        lambda i, j: same_amount(i, j) and ratio(i, j) >= _PAIR_RATIO,
+        lambda i, j: ratio(i, j) >= _PAIR_RATIO,
+        same_amount,
+    )
+    pairs: list[int | None] = [None] * len(a_items)
+    free = list(range(len(b_items)))
+    for matches in passes:
+        for i in range(len(a_items)):
+            if pairs[i] is not None:
+                continue
+            candidates = [j for j in free if matches(i, j)]
+            if candidates:
+                best = max(candidates, key=lambda j: ratio(i, j))
+                pairs[i] = best
+                free.remove(best)
+    return pairs
 
 
 def _gate_bill_lines(
@@ -268,32 +324,32 @@ def _gate_bill_lines(
     page_id: str,
 ) -> list[BillLine]:
     a_items = _extract_a_bill_lines(a_raw_lines)
-    clean_b = [(desc, raw_amt) for desc, raw_amt in b_items if desc or _is_readable(raw_amt)]
+    clean_b = [(d, amt) for d, amt in b_items if d or _is_readable(amt, short=True)]
+    pairs = _pair_bill_lines(a_items, clean_b)
 
     gated: list[BillLine] = []
-    for a_entry, b_entry in zip_longest(a_items, clean_b):
-        if a_entry is not None and b_entry is not None:
-            desc_a, raw_a = a_entry
-            desc_b, raw_b = b_entry
-            desc = desc_a or desc_b
-            if not _is_readable(raw_a) or not _is_readable(raw_b):
-                amount_value = Value(
-                    text=None,
-                    status=Status.ABSTAIN,
-                    page_id=page_id,
-                    reads=(raw_a, raw_b),
-                )
-            else:
-                assert raw_a is not None and raw_b is not None
-                amount_value = _gate_parsed(normalize_amount, raw_a, raw_b, page_id)
-        elif a_entry is not None:
-            desc, raw_a = a_entry
+    for (desc_a, raw_a), j in zip(a_items, pairs, strict=True):
+        if j is None:
             amount_value = _single_read_amount(raw_a, (raw_a, None), page_id)
+            gated.append(BillLine(description=desc_a, amount=amount_value))
+            continue
+        desc_b, raw_b = clean_b[j]
+        if not _is_readable(raw_a, short=True) or not _is_readable(raw_b, short=True):
+            amount_value = Value(
+                text=None,
+                status=Status.ABSTAIN,
+                page_id=page_id,
+                reads=(raw_a, raw_b),
+            )
         else:
-            assert b_entry is not None
-            desc, raw_b = b_entry
+            assert raw_a is not None
+            amount_value = _gate_parsed(normalize_amount, raw_a, raw_b, page_id)
+        gated.append(BillLine(description=desc_a or desc_b, amount=amount_value))
+    paired_b = set(pairs)
+    for j, (desc_b, raw_b) in enumerate(clean_b):
+        if j not in paired_b:
             amount_value = _single_read_amount(raw_b, (None, raw_b), page_id)
-        gated.append(BillLine(description=desc, amount=amount_value))
+            gated.append(BillLine(description=desc_b, amount=amount_value))
     return gated
 
 
