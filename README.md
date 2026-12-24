@@ -22,6 +22,7 @@ src/daava_darpan/
   policy.py     policy schedule and clause loader
   policies/     one YAML per policy UIN, shipped with the package
   pipeline.py   pack in, flags out
+  report.py     one static HTML page per pack: what to ask, whom, and why
   normalize.py  dates and rupee amounts, shared by the reader and the evaluator
   evaluate.py   scores a run against ground truth, with 95% intervals
   speed.py      latency, pages per minute and cost per 1000 pages from recorded timings
@@ -86,6 +87,17 @@ Field metrics count the scalar fields in the ground truth:
 
 Intervals are 95%: Wilson score intervals for issue recall and the clean-pack rates, and a
 bootstrap that resamples whole packs for the rest.
+
+### Family report
+
+```bash
+uv run python -m daava_darpan.report --pack data/packs/pack_001 \
+  --recordings recordings/patram-nf4.jsonl --out report.html
+```
+
+One self-contained page with no scripts, readable on a phone. Flags are grouped by when the family
+has to act: ask the hospital before leaving, check before filing, look at the paper yourself, and
+for information. Each card shows the reason, the text it came from, the page, and the policy clause.
 
 ### Limits
 
