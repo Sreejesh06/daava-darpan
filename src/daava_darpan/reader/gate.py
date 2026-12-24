@@ -16,6 +16,7 @@ from .prompts import BILL_ITEMS_LABEL, HISTORY_LABEL, LABELS, prompts_for
 _DATE_FIELDS = frozenset({"admission_date", "discharge_date", "bill_date", "prescription_date"})
 _AMOUNT_FIELDS = frozenset({"total", "room_rent_per_day"})
 _YESNO_FIELDS = frozenset({"hospital_stamp", "doctor_signature"})
+_SHORT_FIELDS = _DATE_FIELDS | _AMOUNT_FIELDS | _YESNO_FIELDS
 
 _FENCE_RE = re.compile(r"```[a-zA-Z0-9_-]*")
 
@@ -27,6 +28,15 @@ _NOT_READ = frozenset(
         "i dont know", "i do not know",
     }
 )  # fmt: skip
+_TAG_RE = re.compile(r"<\s*[a-z][a-z _-]*>", re.IGNORECASE)
+_ABSTAIN_RE = re.compile(
+    r"\b(?:can'?t|cannot|can not|could not|couldn'?t) (?:read|see|make out)"
+    r"|\btoo (?:blurred|blurry|faded|dark)\b|\bnot (?:legible|clear|readable|visible)\b"
+    r"|\bunable to (?:read|see|determine|make out)\b|\bi (?:don'?t|do not) know\b",
+    re.IGNORECASE,
+)
+# Dates, amounts and yes/no answers are short; a long sentence there is the model explaining.
+_MAX_SHORT_WORDS = 12
 _YES = frozenset({"yes", "present", "true", "available", "signed", "stamped", "yes, present"})
 _NO = frozenset({"no", "absent", "false", "not present", "missing", "no, absent"})
 _HISTORY = "history"
@@ -72,11 +82,16 @@ def _field_for(key: str) -> str | None:
     return _KEYS.get(_canon(key))
 
 
-def _is_readable(raw: str | None) -> bool:
+def _is_readable(raw: str | None, short: bool = False) -> bool:
+    """False for empty values and the ways a model says it could not read one."""
     if raw is None:
         return False
-    cleaned = raw.strip().rstrip(".").strip()
-    return bool(cleaned) and cleaned.casefold() not in _NOT_READ
+    cleaned = raw.replace("\u2019", "'").strip().rstrip(".").strip()
+    if not cleaned or cleaned.casefold() in _NOT_READ:
+        return False
+    if _TAG_RE.search(cleaned) or _ABSTAIN_RE.search(cleaned):
+        return False
+    return not (short and len(cleaned.split()) > _MAX_SHORT_WORDS)
 
 
 def _normalize_text(raw: str) -> str:
@@ -173,7 +188,8 @@ def _gate_parsed(
 
 
 def _gate_field(field_name: str, raw_a: str | None, raw_b: str | None, page_id: str) -> Value:
-    if not _is_readable(raw_a) or not _is_readable(raw_b):
+    short = field_name in _SHORT_FIELDS
+    if not _is_readable(raw_a, short) or not _is_readable(raw_b, short):
         return Value(text=None, status=Status.ABSTAIN, page_id=page_id, reads=(raw_a, raw_b))
     assert raw_a is not None and raw_b is not None
     if field_name in _DATE_FIELDS:
@@ -243,7 +259,7 @@ def _extract_a_bill_lines(a_raw_lines: object) -> list[tuple[str, str | None]]:
         raw_desc = next((by_canon[k] for k in _DESC_KEYS if k in by_canon), None)
         desc = str(raw_desc).strip() if raw_desc is not None else ""
         raw_amt = _coerce_scalar(next((by_canon[k] for k in _AMOUNT_KEYS if k in by_canon), None))
-        if not desc and not _is_readable(raw_amt):
+        if not desc and not _is_readable(raw_amt, short=True):
             continue
         items.append((desc, raw_amt))
     return items
@@ -254,7 +270,7 @@ def _single_read_amount(
     reads: tuple[str | None, str | None],
     page_id: str,
 ) -> Value:
-    if not _is_readable(raw_amt):
+    if not _is_readable(raw_amt, short=True):
         return Value(text=None, status=Status.ABSTAIN, page_id=page_id, reads=reads)
     assert raw_amt is not None
     parsed = normalize_amount(raw_amt)
@@ -268,7 +284,7 @@ def _gate_bill_lines(
     page_id: str,
 ) -> list[BillLine]:
     a_items = _extract_a_bill_lines(a_raw_lines)
-    clean_b = [(desc, raw_amt) for desc, raw_amt in b_items if desc or _is_readable(raw_amt)]
+    clean_b = [(d, amt) for d, amt in b_items if d or _is_readable(amt, short=True)]
 
     gated: list[BillLine] = []
     for a_entry, b_entry in zip_longest(a_items, clean_b):
@@ -276,7 +292,7 @@ def _gate_bill_lines(
             desc_a, raw_a = a_entry
             desc_b, raw_b = b_entry
             desc = desc_a or desc_b
-            if not _is_readable(raw_a) or not _is_readable(raw_b):
+            if not _is_readable(raw_a, short=True) or not _is_readable(raw_b, short=True):
                 amount_value = Value(
                     text=None,
                     status=Status.ABSTAIN,
