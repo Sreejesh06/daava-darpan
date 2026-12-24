@@ -434,7 +434,10 @@ def _render_prescription(img: Image.Image, page: PageContent, rng: random.Random
 
 
 # Hospitals print dates in many ways; truth stays DD/MM/YYYY and the reader must normalise.
-DATE_STYLES = ("%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%d-%b-%Y", "%d %b %Y", "%d/%m/%y")
+DATE_STYLES = (
+    "%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%d-%b-%Y", "%d %b %Y", "%d/%m/%y",
+    "%d/%m/%Y %I:%M %p", "%Y-%m-%d",
+)  # fmt: skip
 _DATE_FIELDS = ("admission_date", "discharge_date", "bill_date", "prescription_date")
 
 
