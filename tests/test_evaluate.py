@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sys
 import types
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -38,7 +39,16 @@ class FakeReader:
             schema.Value(text=line, status=schema.Status.ACCEPT, page_id=page_id)
             for line in truth.history_lines.get(page_id, [])
         ]
-        return schema.PageReading(page_id=page_id, kind=kind, fields=fields, history_lines=history)
+        bill = [
+            schema.BillLine(
+                description=desc,
+                amount=schema.Value(text=amount, status=schema.Status.ACCEPT, page_id=page_id),
+            )
+            for desc, amount in truth.bill_lines.get(page_id, [])
+        ]
+        return schema.PageReading(
+            page_id=page_id, kind=kind, fields=fields, history_lines=history, bill_lines=bill
+        )
 
 
 def _write_pack(
@@ -49,6 +59,7 @@ def _write_pack(
     issues: list[schema.PlantedIssue] | None = None,
     history_lines: dict[str, list[str]] | None = None,
     policy_uin: str = "SAMPLE-HEALTH-001",
+    bill_lines: dict[str, list[list[str]]] | None = None,
 ) -> schema.PackTruth:
     pack_dir = packs_dir / pack_id
     pack_dir.mkdir(parents=True, exist_ok=True)
@@ -63,6 +74,7 @@ def _write_pack(
         pages={pid: fields for pid, _, fields in pages},
         history_lines=history_lines or {},
         issues=issues or [],
+        bill_lines=bill_lines or {},
     )
     schema.dump(manifest, pack_dir / "pack.json")
     schema.dump(truth, pack_dir / "truth.json")
@@ -73,9 +85,9 @@ def test_normalise_dates_amounts_yes_no_and_text() -> None:
     for raw in ("05/04/2024", "5-4-2024", "05.04.2024"):
         assert ev.normalise(raw) == "05/04/2024"
     assert ev.normalise("05/04/2024") != ev.normalise("04/05/2024")
-    # Two-digit years are never expanded.
-    assert ev.normalise("5/4/24") == "5/4/24"
-    assert ev.normalise("5/4/24") != "05/04/2024"
+    # Two-digit years are read as 20YY.
+    assert ev.normalise("5/4/24") == "05/04/2024"
+    assert ev.normalise("2024-04-05") == "05/04/2024"
 
     for raw in (
         "45000",
@@ -93,10 +105,20 @@ def test_normalise_dates_amounts_yes_no_and_text() -> None:
     assert ev.normalise("12.345") == "12.345"
     assert ev.normalise("10 days") == "10 days"
 
-    for raw in ("yes", "YES.", "  Present ", "Signed", "stamped", "true"):
-        assert ev.normalise(raw) == "yes"
-    for raw in ("no", "No!", "absent", "Missing", "unsigned", "not stamped"):
-        assert ev.normalise(raw) == "no"
+    for raw in (
+        "yes",
+        "YES.",
+        "  Present ",
+        "Signed",
+        "stamped",
+        "true",
+        "Yes, a stamp is present",
+    ):
+        assert ev.normalise(raw, "hospital_stamp") == "yes"
+    for raw in ("no", "No!", "absent", "Missing", "unsigned", "not stamped", "Not signed"):
+        assert ev.normalise(raw, "doctor_signature") == "no"
+    # Yes/no mapping applies only to yes/no fields.
+    assert ev.normalise("No significant illness", "diagnosis") == "no significant illness"
 
     assert ev.normalise("  Acute   Fever \n ") == "acute fever"
 
@@ -194,10 +216,14 @@ def test_hand_computed_metrics_and_scalar_vs_non_scalar_matching(
 
     assert ov["n_packs"] == 2
     assert ov["n_clean_packs"] == 0
-    assert ov["field_accuracy"]["value"] == pytest.approx(5 / 8)
-    assert ov["field_accuracy"]["n"] == 8
+    assert "field_accuracy" not in ov
     assert ov["coverage"]["value"] == pytest.approx(5 / 8)
     assert ov["coverage"]["n"] == 8
+    # The correct REVIEW diagnosis no longer counts: only ACCEPTed values are scored as read.
+    assert ov["accepted_accuracy"]["value"] == pytest.approx(4 / 5)
+    assert ov["accepted_accuracy"]["n"] == 5
+    assert ov["system_accuracy"]["value"] == pytest.approx(4 / 8)
+    assert ov["system_accuracy"]["n"] == 8
     assert ov["wrong_among_accepted"]["value"] == pytest.approx(1 / 5)
     assert ov["wrong_among_accepted"]["n"] == 5
     assert ov["review_share"]["value"] == pytest.approx(2 / 8)
@@ -213,6 +239,11 @@ def test_hand_computed_metrics_and_scalar_vs_non_scalar_matching(
     assert ov["per_kind_recall"]["ped_phrase"]["n"] == 1
     assert ov["per_kind_recall"]["date_mismatch"]["value"] == pytest.approx(0.0)
     assert ov["per_kind_recall"]["date_mismatch"]["n"] == 1
+    # The date flag names admission_date, the planted issue discharge_date: not a true positive.
+    assert ov["flag_precision"]["value"] == pytest.approx(2 / 3)
+    assert ov["history_line_recall"]["value"] == pytest.approx(1.0)
+    assert ov["history_line_recall"]["n"] == 1
+    assert ov["bill_line_recall"]["n"] == 0
 
     assert ov["false_flag_pack_rate"] == {"value": None, "lo": None, "hi": None, "n": 0}
     assert ov["cannot_read_rate"] == {"value": None, "lo": None, "hi": None, "n": 0}
@@ -270,8 +301,9 @@ def test_bootstrap_ci_bounds_and_seed_determinism(
     assert r1 == r2
 
     for key in (
-        "field_accuracy",
         "coverage",
+        "accepted_accuracy",
+        "system_accuracy",
         "wrong_among_accepted",
         "review_share",
         "abstain_share",
@@ -314,13 +346,13 @@ def test_per_condition_split(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     render = res["by_condition"]["render"]
     photo = res["by_condition"]["photo"]
 
-    assert render["field_accuracy"]["value"] == pytest.approx(1.0)
+    assert render["system_accuracy"]["value"] == pytest.approx(1.0)
     assert render["abstain_share"]["value"] == pytest.approx(0.0)
-    assert photo["field_accuracy"]["value"] == pytest.approx(0.0)
+    assert photo["system_accuracy"]["value"] == pytest.approx(0.0)
     assert photo["abstain_share"]["value"] == pytest.approx(0.5)
     assert photo["wrong_among_accepted"]["value"] == pytest.approx(1.0)
-    assert res["overall"]["field_accuracy"]["value"] == pytest.approx(0.5)
-    assert res["overall"]["field_accuracy"]["n"] == 4
+    assert res["overall"]["system_accuracy"]["value"] == pytest.approx(0.5)
+    assert res["overall"]["system_accuracy"]["n"] == 4
 
 
 def test_clean_pack_false_flags_and_cannot_read_rate(
@@ -469,7 +501,7 @@ def test_flag_precision_across_all_packs_and_markdown(
     res = ev.evaluate(tmp_path, FakeReader(truths), n_boot=200, seed=5)
     prec = res["overall"]["flag_precision"]
 
-    # 3 non-CANNOT_READ flags across dirty + clean packs; 1 matches planted (kind, page_id).
+    # 3 non-CANNOT_READ flags across dirty + clean packs; 1 matches planted (kind, page, field).
     assert prec["n"] == 3
     assert prec["value"] == pytest.approx(1 / 3)
     assert 0.0 <= prec["lo"] <= prec["value"] <= prec["hi"] <= 1.0
@@ -499,7 +531,7 @@ def test_bootstrap_resamples_paired_photo_packs_by_base_id(
     paired_res = ev.evaluate(
         paired_dir, FakeReader(paired_truths, overrides=paired_overrides), n_boot=300, seed=42
     )
-    acc = paired_res["overall"]["field_accuracy"]
+    acc = paired_res["overall"]["system_accuracy"]
     assert acc["value"] == pytest.approx(0.5)
     assert acc["lo"] == pytest.approx(0.5)
     assert acc["hi"] == pytest.approx(0.5)
@@ -521,7 +553,7 @@ def test_bootstrap_resamples_paired_photo_packs_by_base_id(
         n_boot=300,
         seed=42,
     )
-    unpaired_acc = unpaired_res["overall"]["field_accuracy"]
+    unpaired_acc = unpaired_res["overall"]["system_accuracy"]
     assert unpaired_acc["value"] == pytest.approx(0.5)
     assert unpaired_acc["lo"] < 0.5 < unpaired_acc["hi"]
 
@@ -620,7 +652,9 @@ def test_cli_replay_live_and_replay_miss(
     class RecordingStore:
         def __init__(self, path: Path, tag: str | None = None) -> None:
             self.path = path
-            self.seconds: list[float] = []
+            self.seconds: list[float] = [4.0, 6.0]
+            self.prompt_ids = frozenset({"bill.json.v3", "bill.lines.v3"})
+            self.served_prompt_ids = ["bill.json.v3", "bill.lines.v3"]
             calls.append(f"store:{path}:{tag}")
 
     class ReplayBackend:
@@ -630,6 +664,7 @@ def test_cli_replay_live_and_replay_miss(
 
     class PatramBackend:
         def __init__(self, quant: str) -> None:
+            self.load_seconds = 42.0
             calls.append(f"patram:{quant}")
 
     class RecordingBackend:
@@ -639,8 +674,9 @@ def test_cli_replay_live_and_replay_miss(
             calls.append("recording")
 
     class GatedReader:
-        def __init__(self, backend: object) -> None:
+        def __init__(self, backend: object, reads: str = "ab") -> None:
             self.backend = backend
+            calls.append(f"reads:{reads}")
             self._inner = FakeReader({"pack_01": t})
 
         def read(self, image: Path, kind: schema.DocKind, page_id: str) -> schema.PageReading:
@@ -657,17 +693,56 @@ def test_cli_replay_live_and_replay_miss(
     monkeypatch.setitem(sys.modules, "daava_darpan.reader", fake_reader_mod)
 
     # Default replay mode writes metrics.json and metrics.md and prints table.
-    rc = ev.main(["--packs", str(packs_dir), "--recordings", str(rec_path), "--out", str(out_dir)])
+    rc = ev.main(
+        [
+            *("--packs", str(packs_dir), "--recordings", str(rec_path), "--out", str(out_dir)),
+            *("--code-version", "abc123", "--label", "held-out wording"),
+        ]
+    )
     assert rc == 0
-    assert calls == [f"store:{rec_path}:None", "replay"]
+    assert calls == [f"store:{rec_path}:None", "replay", "reads:ab"]
     captured = capsys.readouterr()
     assert "| Metric |" in captured.out
-    assert "field_accuracy" in captured.out
+    assert "system_accuracy" in captured.out
+    assert "field_accuracy" not in captured.out
+    assert captured.out.startswith("## held-out wording\n")
 
     metrics_json = json.loads((out_dir / "metrics.json").read_text(encoding="utf-8"))
     metrics_md = (out_dir / "metrics.md").read_text(encoding="utf-8")
-    assert metrics_json["overall"]["field_accuracy"]["value"] == pytest.approx(1.0)
+    assert metrics_json["overall"]["system_accuracy"]["value"] == pytest.approx(1.0)
+    assert metrics_json["code_version"] == "abc123"
+    assert metrics_json["prompt_ids"] == ["bill.json.v3", "bill.lines.v3"]
+    assert metrics_json["reads"] == "ab"
+    assert metrics_json["label"] == "held-out wording"
+    assert "model_load_seconds" not in metrics_json["speed"]  # replay loads no model
     assert metrics_md == captured.out
+
+    # --reads a passes through to the reader and halves calls per page in the speed figures.
+    calls.clear()
+    rc = ev.main(
+        [
+            *("--packs", str(packs_dir), "--recordings", str(rec_path), "--out", str(out_dir)),
+            *("--reads", "a"),
+        ]
+    )
+    assert rc == 0
+    assert calls[-1] == "reads:a"
+    metrics_json = json.loads((out_dir / "metrics.json").read_text(encoding="utf-8"))
+    assert metrics_json["speed"]["seconds_per_page"] == 5.0
+    assert metrics_json["code_version"]  # resolved from git or "unknown", never empty
+
+    # A missing policy directory fails before any backend is built.
+    calls.clear()
+    capsys.readouterr()
+    rc = ev.main(
+        [
+            *("--packs", str(packs_dir), "--recordings", str(rec_path), "--out", str(out_dir)),
+            *("--live", "--policies", str(tmp_path / "no_policies")),
+        ]
+    )
+    assert rc == 1
+    assert calls == []
+    assert "SAMPLE-HEALTH-001" in capsys.readouterr().err
 
     # --live wraps PatramBackend in RecordingBackend.
     calls.clear()
@@ -683,7 +758,10 @@ def test_cli_replay_live_and_replay_miss(
         ]
     )
     assert rc == 0
-    assert calls == [f"store:{rec_path}:patram-nf4", "patram:nf4", "recording"]
+    assert calls == [f"store:{rec_path}:patram-nf4", "patram:nf4", "recording", "reads:ab"]
+    metrics_json = json.loads((out_dir / "metrics.json").read_text(encoding="utf-8"))
+    assert metrics_json["speed"]["model_load_seconds"] == 42.0
+    assert "Model load" in (out_dir / "metrics.md").read_text(encoding="utf-8")
 
     # Replay miss exits non-zero with clear message naming image and prompt id.
     should_miss["flag"] = True
@@ -692,3 +770,152 @@ def test_cli_replay_live_and_replay_miss(
     err = capsys.readouterr().err
     assert "p1.png" in err
     assert "bill_fields_v1" in err
+
+
+def test_coverage_and_system_accuracy_are_zero_when_read_b_always_disagrees(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from daava_darpan.reader import GatedReader
+
+    truth = _write_pack(
+        tmp_path,
+        "pack_01",
+        "render",
+        [
+            ("p1", schema.DocKind.BILL, {"bill_date": "05/04/2024", "total": "45000"}),
+            ("p2", schema.DocKind.PRESCRIPTION, {"prescription_date": "06/04/2024"}),
+        ],
+    )
+
+    class DisagreeingBackend:
+        """Read A says what the page says; read B gives a different value for every field."""
+
+        def generate(self, image: Path, prompt_id: str, prompt: str) -> str:
+            fields = truth.pages[image.stem]
+            if ".json." in prompt_id:
+                return json.dumps(fields)
+            return "\n".join(f"{name}: 1{value}9" for name, value in fields.items())
+
+    monkeypatch.setattr(pipeline, "ALL_RULES", [])
+    ov = ev.evaluate(tmp_path, GatedReader(DisagreeingBackend()), n_boot=50)["overall"]
+
+    assert ov["coverage"]["value"] == 0.0
+    assert ov["system_accuracy"]["value"] == 0.0
+    assert ov["accepted_accuracy"]["value"] is None  # nothing accepted, so nothing to score
+    assert ov["review_share"]["value"] == 1.0
+
+
+def test_history_and_bill_line_recall_count_only_accepted_exact_lines(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    truth = _write_pack(
+        tmp_path,
+        "pack_01",
+        "render",
+        [
+            ("p1", schema.DocKind.DISCHARGE_SUMMARY, {"diagnosis": "Dengue"}),
+            ("p2", schema.DocKind.BILL, {"total": "1500"}),
+        ],
+        history_lines={"p1": ["No known comorbidities.", "No known drug allergies."]},
+        bill_lines={"p2": [["Room Charges", "1000"], ["Pharmacy", "500"]]},
+    )
+
+    class LineReader:
+        def read(self, image: Path, kind: schema.DocKind, page_id: str) -> schema.PageReading:
+            fields = {
+                name: schema.Value(text=text, status=schema.Status.ACCEPT, page_id=page_id)
+                for name, text in truth.pages[page_id].items()
+            }
+            accept, review = schema.Status.ACCEPT, schema.Status.REVIEW
+            history = [
+                schema.Value("No  known comorbidities.", accept, page_id),  # spacing differs
+                schema.Value("No known drug allergies.", review, page_id),  # not accepted
+            ]
+            bill = [
+                schema.BillLine("room charges", schema.Value("1000", accept, page_id)),
+                schema.BillLine("Pharmacy", schema.Value("5000", accept, page_id)),  # wrong
+            ]
+            if kind is schema.DocKind.DISCHARGE_SUMMARY:
+                return schema.PageReading(page_id, kind, fields, history_lines=history)
+            return schema.PageReading(page_id, kind, fields, bill_lines=bill)
+
+    monkeypatch.setattr(pipeline, "ALL_RULES", [])
+    ov = ev.evaluate(tmp_path, LineReader(), n_boot=50)["overall"]
+
+    assert ov["history_line_recall"]["value"] == pytest.approx(1 / 2)
+    assert ov["history_line_recall"]["n"] == 2
+    assert ov["bill_line_recall"]["value"] == pytest.approx(1 / 2)
+    assert ov["bill_line_recall"]["n"] == 2
+
+
+def test_info_flags_never_match_a_planted_issue() -> None:
+    issue = schema.PlantedIssue(schema.FlagKind.PED_PHRASE, "p1", "history_lines")
+    info = schema.Flag(
+        kind=schema.FlagKind.PED_PHRASE,
+        group=schema.Group.INFO,
+        page_id="p1",
+        field="history_lines",
+        evidence="5 years",
+        reason="Covered after the waiting period.",
+    )
+    assert not ev._issue_matched(issue, [info])
+    assert ev._issue_matched(issue, [replace(info, group=schema.Group.ASK_HOSPITAL)])
+
+
+def test_wilson_interval_is_never_zero_width() -> None:
+    lo, hi = ev._wilson(0, 10)
+    assert lo == 0.0
+    assert hi == pytest.approx(0.277533, abs=1e-6)
+    lo, hi = ev._wilson(3, 3)
+    assert lo == pytest.approx(0.438503, abs=1e-6)
+    assert hi == 1.0
+    lo, hi = ev._wilson(5, 10)
+    assert lo == pytest.approx(1 - hi)
+
+
+def test_pack_rates_and_kind_recall_use_wilson_intervals(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    truths = {
+        f"clean_{i}": _write_pack(
+            tmp_path, f"clean_{i}", "render", [("p1", schema.DocKind.BILL, {"total": "100"})]
+        )
+        for i in range(10)
+    }
+    monkeypatch.setattr(pipeline, "ALL_RULES", [])
+    ov = ev.evaluate(tmp_path, FakeReader(truths), n_boot=50)["overall"]
+
+    rate = ov["false_flag_pack_rate"]
+    assert (rate["value"], rate["lo"], rate["n"]) == (0.0, 0.0, 10)
+    assert rate["hi"] == pytest.approx(ev._wilson(0, 10)[1])
+    assert "[0.0%, 27.8%]" in ev.format_markdown({"overall": ov, "by_condition": {}})
+
+
+def test_prompt_version_guard_names_both_sets_of_ids(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from daava_darpan.reader import RecordingStore
+
+    packs_dir = tmp_path / "packs"
+    _write_pack(packs_dir, "pack_01", "render", [("p1", schema.DocKind.BILL, {"total": "1"})])
+    image = packs_dir / "pack_01" / "p1.png"
+    image.write_bytes(b"png")
+    rec_path = tmp_path / "old.jsonl"
+    old = RecordingStore(rec_path)
+    old.put(image, "bill.json.v2", "old prompt", "{}")
+    old.put(image, "bill.lines.v2", "old prompt", "")
+
+    current = ev.current_prompt_ids()
+    assert "bill.json.v3" in current
+    with pytest.raises(ev.PromptVersionMismatch, match="bill.json.v2.*bill.json.v3"):
+        ev.check_prompt_versions(RecordingStore(rec_path).prompt_ids, current)
+    ev.check_prompt_versions(frozenset(), current)  # an empty store is not a mismatch
+
+    rc = ev.main(
+        ["--packs", str(packs_dir), "--recordings", str(rec_path), "--out", str(tmp_path / "r")]
+    )
+    assert rc == 1
+    err = capsys.readouterr().err
+    assert "recordings were made with prompt ids" in err
+    assert "this code uses" in err
+    assert "Replay miss" not in err

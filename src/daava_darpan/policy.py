@@ -2,14 +2,47 @@
 
 from __future__ import annotations
 
+from datetime import date, datetime
 from pathlib import Path
 
 import yaml
 
 from .schema import Clause, Policy
 
-POLICY_DIR = Path(__file__).resolve().parents[2] / "data" / "policies"
-TOPICS = ("ped", "room_rent", "investigation_only")
+# Shipped inside the package so a plain `pip install` finds them.
+POLICY_DIR = Path(__file__).resolve().parent / "policies"
+TOPICS = ("ped", "moratorium", "room_rent", "investigation_only")
+# Standard exclusion Excl01(a) caps the pre-existing disease wait at 36 months.
+MAX_PED_WAITING_MONTHS = 36
+
+# How a family may write a declared condition on the schedule, mapped to the short name the
+# history rules match. A name missing here is rejected rather than silently never matching.
+CONDITION_ALIASES: dict[str, str] = {
+    "htn": "htn",
+    "hypertension": "htn",
+    "bp": "htn",
+    "high bp": "htn",
+    "high blood pressure": "htn",
+    "diabetes": "diabetes",
+    "dm": "diabetes",
+    "t2dm": "diabetes",
+    "t1dm": "diabetes",
+    "diabetes mellitus": "diabetes",
+    "type 2 diabetes": "diabetes",
+    "asthma": "asthma",
+    "bronchial asthma": "asthma",
+    "hypothyroidism": "hypothyroidism",
+    "hypothyroid": "hypothyroidism",
+    "thyroid": "hypothyroidism",
+    "copd": "copd",
+    "ckd": "ckd",
+    "chronic kidney disease": "ckd",
+    "cad": "cad",
+    "ihd": "cad",
+    "coronary artery disease": "cad",
+    "epilepsy": "epilepsy",
+    "seizure disorder": "epilepsy",
+}
 
 
 def load_policy(path: Path) -> Policy:
@@ -18,15 +51,48 @@ def load_policy(path: Path) -> Policy:
     unknown = set(clauses) - set(TOPICS)
     if unknown:
         raise ValueError(f"{path.name}: unknown clause topics {sorted(unknown)}")
+    start = _schedule_date(path, "start_date", d["start_date"])
+    inception = d.get("first_inception_date")
+    if inception is not None and _schedule_date(path, "first_inception_date", inception) > start:
+        raise ValueError(f"{path.name}: first_inception_date is after start_date")
+    wait = d["ped_waiting_months"]
+    if not isinstance(wait, int) or not 0 <= wait <= MAX_PED_WAITING_MONTHS:
+        raise ValueError(
+            f"{path.name}: ped_waiting_months must be 0 to {MAX_PED_WAITING_MONTHS}, got {wait!r}"
+        )
     return Policy(
         uin=d["uin"],
         insurer=d["insurer"],
         product=d["product"],
         start_date=d["start_date"],
         room_rent_limit_per_day=d.get("room_rent_limit_per_day"),
-        ped_waiting_months=d["ped_waiting_months"],
+        ped_waiting_months=wait,
         clauses=clauses,
+        first_inception_date=inception,
+        declared_conditions=_declared(path, d.get("declared_conditions") or ()),
     )
+
+
+def _declared(path: Path, names) -> tuple[str, ...]:
+    keys: list[str] = []
+    for name in names:
+        written = " ".join(str(name).lower().split())
+        key = CONDITION_ALIASES.get(written)
+        if key is None:
+            raise ValueError(
+                f"{path.name}: unknown declared condition {name!r};"
+                f" use one of {sorted(set(CONDITION_ALIASES.values()))}"
+            )
+        if key not in keys:
+            keys.append(key)
+    return tuple(keys)
+
+
+def _schedule_date(path: Path, name: str, text: str) -> date:
+    try:
+        return datetime.strptime(str(text), "%d/%m/%Y").date()
+    except ValueError:
+        raise ValueError(f"{path.name}: {name} must be DD/MM/YYYY, got {text!r}") from None
 
 
 def policy_for(uin: str, policy_dir: Path = POLICY_DIR) -> Policy:

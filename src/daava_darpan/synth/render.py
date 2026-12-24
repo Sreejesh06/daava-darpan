@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
+import dataclasses
 import math
 import random
+from datetime import datetime
 from functools import lru_cache
 
 from PIL import Image, ImageDraw, ImageFont
 
 from ..schema import FIELDS, DocKind
-from .content import HOSPITAL_NAME, HOSPITAL_SUBTITLE, PageContent, format_inr
+from .content import (
+    HOSPITAL_NAME,
+    HOSPITAL_SUBTITLE,
+    PageContent,
+    format_inr,
+)
 
 PAGE_WIDTH = 1240
 PAGE_HEIGHT = 1754
@@ -426,11 +433,28 @@ def _render_prescription(img: Image.Image, page: PageContent, rng: random.Random
     )
 
 
+# Hospitals print dates in many ways; truth stays DD/MM/YYYY and the reader must normalise.
+DATE_STYLES = (
+    "%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%d-%b-%Y", "%d %b %Y", "%d/%m/%y",
+    "%d/%m/%Y %I:%M %p", "%Y-%m-%d",
+)  # fmt: skip
+_DATE_FIELDS = ("admission_date", "discharge_date", "bill_date", "prescription_date")
+
+
+def _restyle_dates(page: PageContent, style: str) -> PageContent:
+    fields = dict(page.fields)
+    for name in _DATE_FIELDS:
+        if name in fields:
+            fields[name] = datetime.strptime(fields[name], "%d/%m/%Y").strftime(style)
+    return dataclasses.replace(page, fields=fields)
+
+
 def render_page(page: PageContent, seed: int = 0) -> Image.Image:
     """Render a PageContent into a 1240x1754 RGB Pillow image."""
     missing = set(FIELDS[page.kind]) - set(page.fields)
     if missing:
         raise ValueError(f"{page.page_id}: missing fields {sorted(missing)}")
+    page = _restyle_dates(page, random.Random(seed ^ 0xDA7E).choice(DATE_STYLES))
 
     rng = random.Random(seed)
     img = Image.new("RGB", (PAGE_WIDTH, PAGE_HEIGHT), PAPER_BG)

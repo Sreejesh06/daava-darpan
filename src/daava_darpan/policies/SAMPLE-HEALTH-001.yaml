@@ -1,0 +1,39 @@
+# Synthetic policy for tests and demos. Not a real product.
+# Real policies go in this folder as <UIN>.yaml, with clause pages from the insurer's public wording.
+uin: SAMPLE-HEALTH-001
+insurer: Sample General Insurance (synthetic)
+product: Sample Family Health Cover
+start_date: 01/04/2024
+room_rent_limit_per_day: 5000
+ped_waiting_months: 36
+clauses:
+  # Plain-words summary of the standard Excl01 (a) to (d) wording, not a quote.
+  ped:
+    clause_id: Excl01
+    title: Pre-existing diseases
+    page: 14
+    text: >-
+      (a) Treatment of a pre-existing disease and its direct complications is not paid until
+      36 months of continuous cover have passed since the first policy with the insurer.
+      (b) If the sum insured is raised, the wait starts again for the added amount only.
+      (c) Earlier continuous cover, including cover moved from another insurer, shortens the
+      wait by that much. (d) After the wait, cover for a pre-existing disease depends on it
+      having been declared on the proposal form and accepted by the insurer.
+  moratorium:
+    clause_id: moratorium
+    title: Moratorium period
+    page: 4
+    text: >-
+      After 60 months of continuous cover, the insurer cannot contest a claim or the policy for
+      non-disclosure or misrepresentation, except for established fraud. Policy limits,
+      sub-limits, co-payments and deductibles still apply.
+  room_rent:
+    clause_id: C3.1
+    title: Room rent limit
+    page: 6
+    text: Room rent is payable up to the per-day limit in the schedule; related charges are cut in proportion.
+  investigation_only:
+    clause_id: Excl04
+    title: Investigation and evaluation
+    page: 15
+    text: Admission primarily for diagnostics and evaluation, with no active treatment, is excluded.

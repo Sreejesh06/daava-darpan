@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+import re
 
 import pytest
 
 from daava_darpan.pipeline import check_pack
-from daava_darpan.policy import load_policy
+from daava_darpan.policy import POLICY_DIR, load_policy
 from daava_darpan.rules import ALL_RULES
 from daava_darpan.rules.bill import (
     check_bill_total,
@@ -15,10 +15,15 @@ from daava_darpan.rules.bill import (
     check_room_rent,
 )
 from daava_darpan.rules.dates import check_date_mismatch
-from daava_darpan.rules.history import check_onset_before_policy, check_ped_phrase
+from daava_darpan.rules.history import (
+    check_onset_before_policy,
+    check_ped_phrase,
+    check_prescription_before_cover,
+)
 from daava_darpan.rules.marks import check_missing_signature, check_missing_stamp
 from daava_darpan.rules.unreadable import RULE_DEPENDENT_FIELDS, check_unreadable
 from daava_darpan.schema import (
+    FIELDS,
     BillLine,
     DocKind,
     Flag,
@@ -30,9 +35,7 @@ from daava_darpan.schema import (
     Value,
 )
 
-SAMPLE_POLICY_PATH = (
-    Path(__file__).resolve().parents[1] / "data" / "policies" / "SAMPLE-HEALTH-001.yaml"
-)
+SAMPLE_POLICY_PATH = POLICY_DIR / "SAMPLE-HEALTH-001.yaml"
 
 
 def _policy(
@@ -62,9 +65,12 @@ def _abstain(page_id: str = "p1") -> Value:
 
 
 def _assert_reason_concise(flags: list[Flag]) -> None:
+    """Every reason: at most 40 words and 3 sentences, and no bare "PED"."""
     for flag in flags:
         assert flag.evidence
-        assert len(flag.reason.split()) < 25
+        assert len(flag.reason.split()) <= 40, flag.reason
+        assert len(re.findall(r"[.!?](?:\s|$)", flag.reason)) <= 3, flag.reason
+        assert not re.search(r"\bPED\b", flag.reason), flag.reason
 
 
 # --- ALL_RULES & pipeline integration ---
@@ -74,6 +80,7 @@ def test_all_rules_contains_every_rule() -> None:
     expected = [
         check_ped_phrase,
         check_onset_before_policy,
+        check_prescription_before_cover,
         check_date_mismatch,
         check_bill_total,
         check_room_rent,
@@ -200,11 +207,12 @@ def test_ped_phrase_skips_abstain_and_handles_missing_clause() -> None:
         fields={},
         history_lines=[
             _abstain("s1"),
-            _val("Chronic cough", "s1", Status.REVIEW),
+            _val("Chronic asthma", "s1", Status.REVIEW),  # reads disagree: unreadable.py says so
+            _val("Chronic bronchial asthma", "s1"),
         ],
     )
     flags = check_ped_phrase([page], _policy(include_clauses=False))
-    assert len(flags) == 1
+    assert [f.evidence for f in flags] == ["Chronic bronchial asthma"]
     assert flags[0].clause_id is None
 
 
@@ -323,21 +331,23 @@ def test_date_mismatch_discharge_before_admission() -> None:
     _assert_reason_concise(flags)
 
 
-def test_date_mismatch_prescription_before_policy() -> None:
+def test_prescription_before_cover() -> None:
     rx = PageReading(
         page_id="rx1",
         kind=DocKind.PRESCRIPTION,
         fields={"prescription_date": _val("10/06/2023", "rx1")},
     )
-    flags = check_date_mismatch([rx], _policy(start_date="01/04/2024"))
+    assert check_date_mismatch([rx], _policy(start_date="01/04/2024")) == []
+    flags = check_prescription_before_cover([rx], _policy(start_date="01/04/2024"))
     assert len(flags) == 1
     flag = flags[0]
-    assert flag.kind is FlagKind.DATE_MISMATCH
-    assert flag.group is Group.MISMATCH
+    assert flag.kind is FlagKind.ONSET_BEFORE_POLICY
+    assert flag.group is Group.ASK_HOSPITAL
+    assert flag.clause_id == "Excl01"
     assert flag.page_id == "rx1"
     assert flag.field == "prescription_date"
     assert flag.evidence == "10/06/2023"
-    assert "typo" in flag.reason.lower()
+    assert "10/06/2023" in flag.reason and "typo" not in flag.reason.lower()
     _assert_reason_concise(flags)
 
 
@@ -470,10 +480,14 @@ def test_room_rent_over_limit_positive_negative_and_none_limit() -> None:
     flags = check_room_rent([over], _policy(room_limit=5000))
     assert len(flags) == 1
     assert flags[0].kind is FlagKind.ROOM_RENT_OVER_LIMIT
-    assert flags[0].group is Group.MISMATCH
+    assert flags[0].group is Group.ASK_HOSPITAL  # the billing desk can split the charges
     assert flags[0].page_id == "b1"
     assert flags[0].field == "room_rent_per_day"
     assert flags[0].evidence == "7000"
+    assert flags[0].reason.startswith(
+        "Your room cost Rs 7000 a day; your policy pays up to Rs 5000."
+        " The insurer may also cut doctor and nursing charges by about 29%."
+    )
     assert flags[0].clause_id == "C3.1"
     _assert_reason_concise(flags)
 
@@ -715,12 +729,19 @@ def test_unreadable_flags_abstain_everywhere_and_review_on_dependent_fields() ->
         fields={
             "patient_name": _abstain("s1"),
             "diagnosis": _val("Viral fever", "s1", Status.REVIEW),  # non-dependent REVIEW
-            "admission_date": _val("10/06/2024", "s1", Status.REVIEW),  # dependent REVIEW
+            "admission_date": Value(
+                "10/06/2024", Status.REVIEW, "s1", ("10/06/2024", "16/06/2024")
+            ),
             "discharge_date": _val("15/06/2024", "s1", Status.ACCEPT),
         },
+    )
+    history = PageReading(
+        page_id="s2",
+        kind=DocKind.DISCHARGE_SUMMARY,
+        fields={},
         history_lines=[
-            _abstain("s1"),
-            _val("Fever 3 days", "s1", Status.REVIEW),
+            _abstain("s2"),
+            Value("K/C/O DM", Status.REVIEW, "s2", ("K/C/O DM", "K/C/O HTN")),
         ],
     )
     bill = PageReading(
@@ -728,15 +749,12 @@ def test_unreadable_flags_abstain_everywhere_and_review_on_dependent_fields() ->
         kind=DocKind.BILL,
         fields={
             "bill_date": _val("15/06/2024", "b1", Status.REVIEW),  # non-dependent REVIEW
-            "total": _val("5000", "b1", Status.REVIEW),  # dependent REVIEW
+            "total": Value("57100", Status.REVIEW, "b1", ("57100", "51700")),
         },
-        bill_lines=[
-            BillLine("Lab Test", _abstain("b1")),
-            BillLine("Room", _val("3000", "b1", Status.REVIEW)),
-        ],
+        bill_lines=[BillLine("Lab Test", _abstain("b1"))],
     )
 
-    flags = check_unreadable([summary, bill], _policy())
+    flags = check_unreadable([summary, history, bill], _policy())
     _assert_reason_concise(flags)
     assert all(f.kind is FlagKind.UNREADABLE for f in flags)
     assert all(f.group is Group.CANNOT_READ for f in flags)
@@ -746,21 +764,96 @@ def test_unreadable_flags_abstain_everywhere_and_review_on_dependent_fields() ->
     assert set(by_key) == {
         ("s1", "patient_name"),
         ("s1", "admission_date"),
-        ("s1", "history_lines"),
+        ("s2", "history_lines"),
         ("b1", "total"),
         ("b1", "bill_lines"),
     }
 
-    # Distinguish "could not read" (ABSTAIN) from "two readings disagree, check by eye" (REVIEW).
-    for abstain_key in (("s1", "patient_name"), ("s1", "history_lines"), ("b1", "bill_lines")):
-        reason = by_key[abstain_key].reason.lower()
-        assert "could not read" in reason
-        assert "disagree" not in reason
+    history_flags = {f.reason.split(".")[0]: f for f in flags if f.field == "history_lines"}
+    assert set(history_flags) == {
+        "A past-history line could not be read",
+        "A past-history line could not be read for certain",
+    }
+    assert all("affect whether this claim is paid" in f.reason for f in history_flags.values())
+    review_line = history_flags["A past-history line could not be read for certain"]
+    assert review_line.evidence == "K/C/O DM or K/C/O HTN"
 
-    for review_key in (("s1", "admission_date"), ("b1", "total")):
-        reason = by_key[review_key].reason.lower()
-        assert "two readings disagree" in reason
-        assert "check by eye" in reason
+    for abstain_key in (("s1", "patient_name"), ("b1", "bill_lines")):
+        reason = by_key[abstain_key].reason.lower()
+        assert "could not" in reason and " or " not in by_key[abstain_key].evidence
+
+    total = by_key[("b1", "total")]
+    assert total.evidence == "57100 or 51700"
+    assert total.reason == (
+        "We read the bill total as 57100 or 51700. Look at the paper and confirm the right value."
+    )
+    assert "two readings" not in total.reason
+    assert by_key[("s1", "admission_date")].reason.startswith(
+        "We read the admission date as 10/06/2024 or 16/06/2024."
+    )
+
+
+def test_unreadable_review_without_reads_asks_for_a_check() -> None:
+    page = PageReading(
+        page_id="p1",
+        kind=DocKind.BILL,
+        fields={
+            "room_days": _val("3", "p1", Status.ABSTAIN),
+            "total": _val("x", "p1", Status.REVIEW),
+        },
+    )
+    reasons = sorted(f.reason for f in check_unreadable([page], _policy()))
+    assert reasons == [
+        "We could not read the bill total for certain."
+        " Look at the paper and confirm the right value.",
+        "We could not read the number of room days on this page. Look at the paper and confirm it.",
+    ]
+
+
+def test_blurry_page_collapses_to_one_card() -> None:
+    blurry = PageReading(
+        page_id="b1",
+        kind=DocKind.BILL,
+        fields={name: _abstain("b1") for name in FIELDS[DocKind.BILL]},
+        bill_lines=[BillLine("Room", _abstain("b1"))],
+    )
+    summary = PageReading(
+        page_id="s1",
+        kind=DocKind.DISCHARGE_SUMMARY,
+        fields={name: _val("x", "s1", Status.REVIEW) for name in RULE_DEPENDENT_FIELDS},
+    )
+    [bill_flag] = check_unreadable([summary, blurry], _policy())[1:]
+    assert (bill_flag.page_id, bill_flag.field, bill_flag.group) == (
+        "b1",
+        "page",
+        Group.CANNOT_READ,
+    )
+    assert bill_flag.reason == (
+        "Page 2 (bill) is too blurry: 8 items could not be checked, including bill total and"
+        " admission date. Retake the photo flat, in daylight, with the whole page in frame,"
+        " then check again."
+    )
+    [summary_flag] = check_unreadable([summary], _policy())
+    assert summary_flag.field == "page" and "Page 1 (discharge summary)" in summary_flag.reason
+    _assert_reason_concise([bill_flag, summary_flag])
+    two = PageReading("b2", DocKind.BILL, {"total": _abstain("b2"), "room_days": _abstain("b2")})
+    assert [f.field for f in check_unreadable([two], _policy())] == ["total", "room_days"]
+
+
+def test_disagreeing_bill_item_name_blocks_investigation_only() -> None:
+    bill = PageReading(
+        page_id="b1",
+        kind=DocKind.BILL,
+        fields={},
+        bill_lines=[
+            BillLine("CT Charges", _val("3000", "b1"), Status.REVIEW),  # other read: OT Charges
+            BillLine("Room Rent", _val("2000", "b1")),
+        ],
+    )
+    assert check_investigation_only([bill], _policy()) == []
+    flags = check_pack([bill], _policy())
+    assert [(f.kind, f.field) for f in flags] == [(FlagKind.UNREADABLE, "bill_lines")]
+    assert "item name" in flags[0].reason
 
 
 def test_unreadable_covers_all_eight_dependent_review_fields() -> None:
@@ -776,14 +869,18 @@ def test_unreadable_covers_all_eight_dependent_review_fields() -> None:
     }
     assert RULE_DEPENDENT_FIELDS == expected_fields
 
-    page = PageReading(
-        page_id="p1",
-        kind=DocKind.DISCHARGE_SUMMARY,
-        fields={name: _val("x", "p1", Status.REVIEW) for name in expected_fields},
-    )
-    flags = check_unreadable([page], _policy())
-    assert {f.field for f in flags} == expected_fields
-    _assert_reason_concise(flags)
+    for name in expected_fields:
+        page = PageReading(
+            page_id="p1",
+            kind=DocKind.DISCHARGE_SUMMARY,
+            fields={
+                name: _val("x", "p1", Status.REVIEW),
+                "diagnosis": _val("x", "p1", Status.REVIEW),
+            },
+        )
+        flags = check_unreadable([page], _policy())
+        assert [f.field for f in flags] == [name]
+        _assert_reason_concise(flags)
 
 
 def test_unreadable_negative_when_all_accept() -> None:
@@ -837,3 +934,165 @@ def test_uncertain_bill_amount_is_shown_to_the_user() -> None:
     )
     [flag] = check_unreadable([page], _policy())
     assert flag.group is Group.CANNOT_READ and flag.field == "bill_lines"
+
+
+# --- only values both reads agree on drive actionable flags ---
+
+
+def _review(text: str, page_id: str) -> Value:
+    return Value(text, Status.REVIEW, page_id, (text, "x"))
+
+
+def test_disagreeing_bill_admission_date_only_asks_for_a_check() -> None:
+    summary = PageReading(
+        page_id="s1",
+        kind=DocKind.DISCHARGE_SUMMARY,
+        fields={"admission_date": _val("10/06/2024", "s1")},
+    )
+    bill = PageReading(
+        page_id="b1",
+        kind=DocKind.BILL,
+        fields={"admission_date": _review("11/06/2024", "b1")},
+    )
+    flags = check_pack([summary, bill], _policy())
+    assert [f.kind for f in flags] == [FlagKind.UNREADABLE]
+    assert (flags[0].page_id, flags[0].field) == ("b1", "admission_date")
+
+
+def test_review_values_never_drive_actionable_flags() -> None:
+    summary = PageReading(
+        page_id="s1",
+        kind=DocKind.DISCHARGE_SUMMARY,
+        fields={
+            "admission_date": _review("15/06/2024", "s1"),
+            "discharge_date": _review("12/06/2024", "s1"),
+            "onset": _review("3 years", "s1"),
+            "hospital_stamp": _review("no", "s1"),
+            "doctor_signature": _review("no", "s1"),
+        },
+        history_lines=[_review("K/C/O HTN", "s1")],
+    )
+    bill = PageReading(
+        page_id="b1",
+        kind=DocKind.BILL,
+        fields={"total": _review("9000", "b1"), "room_rent_per_day": _review("9000", "b1")},
+        bill_lines=[BillLine("Pharmacy", _val("3000", "b1"))],
+    )
+    rx = PageReading(
+        page_id="rx1",
+        kind=DocKind.PRESCRIPTION,
+        fields={"prescription_date": _review("01/01/2020", "rx1")},
+    )
+    flags = check_pack([summary, bill, rx], _policy())
+    assert {f.kind for f in flags} == {FlagKind.UNREADABLE}
+    keys = [(f.page_id, f.field) for f in flags]
+    assert len(keys) == len(set(keys))  # one please-check flag per field
+    # Six uncertain values on the summary collapse into one retake-the-photo card.
+    assert (
+        ("s1", "page") in keys and ("b1", "total") in keys and ("rx1", "prescription_date") in keys
+    )
+
+
+# --- bill totals: total rows and uncertain lines ---
+
+
+def _bill(total: str, lines: list[tuple[str, Value]]) -> PageReading:
+    return PageReading(
+        page_id="b1",
+        kind=DocKind.BILL,
+        fields={"total": _val(total, "b1")},
+        bill_lines=[BillLine(desc, amount) for desc, amount in lines],
+    )
+
+
+@pytest.mark.parametrize(
+    "total_row",
+    [
+        "Total",
+        "TOTAL",
+        "Grand Total",
+        "Sub Total",
+        "Subtotal",
+        "Net Amount",
+        "Amount Payable",
+        "Net Payable",
+        "Total Amount (Rs.)",
+        "Grand Total:",
+    ],
+)
+def test_total_row_inside_the_table_is_not_summed(total_row: str) -> None:
+    bill = _bill(
+        "12000",
+        [
+            ("Room Charges", _val("5000", "b1")),
+            ("Pharmacy", _val("7000", "b1")),
+            (total_row, _val("12000", "b1")),
+        ],
+    )
+    assert check_bill_total([bill], _policy()) == []
+
+
+def test_item_named_total_is_still_summed() -> None:
+    bill = _bill(
+        "150000",
+        [("Total Knee Replacement", _val("140000", "b1")), ("Room", _val("10000", "b1"))],
+    )
+    assert check_bill_total([bill], _policy()) == []
+    [flag] = check_bill_total(
+        [_bill("10000", [("Total Knee Replacement", _val("140000"))])], _policy()
+    )
+    assert flag.kind is FlagKind.BILL_TOTAL_MISMATCH
+
+
+def test_uncertain_line_with_mismatch_is_left_to_the_please_check_flag() -> None:
+    bill = _bill(
+        "12000",
+        [("Room Charges", _review("5000", "b1")), ("Pharmacy", _val("6000", "b1"))],
+    )
+    assert check_bill_total([bill], _policy()) == []
+    assert [f.field for f in check_pack([bill], _policy())] == ["bill_lines"]
+
+
+def test_total_row_does_not_block_investigation_only() -> None:
+    bill = _bill(
+        "3000",
+        [("Room Rent", _val("1800", "b1")), ("CBC", _val("1200", "b1")), ("Total", _val("3000"))],
+    )
+    assert [f.kind for f in check_investigation_only([bill], _policy())] == [
+        FlagKind.INVESTIGATION_ONLY
+    ]
+
+
+@pytest.mark.parametrize(
+    "total_row",
+    ["Total Amount Payable", "Bill Total", "Gross Total", "Total Amount (in Rs.)", "Balance Due"],
+)
+def test_more_total_row_wordings_are_not_summed(total_row: str) -> None:
+    lines = [("Room", _val("5000", "b1")), ("OT", _val("7000", "b1")), (total_row, _val("12000"))]
+    assert check_bill_total([_bill("12000", lines)], _policy()) == []
+
+
+def test_agreed_lines_already_over_the_total_raise_a_mismatch() -> None:
+    lines = [
+        ("Room", _val("8000", "b1")),
+        ("Pharmacy", _val("9000", "b1")),
+        ("Lab", _abstain("b1")),
+    ]
+    [flag] = check_bill_total([_bill("12000", lines)], _policy())
+    assert flag.kind is FlagKind.BILL_TOTAL_MISMATCH
+    assert flag.evidence == "agreed lines sum 17000, total 12000"
+    flags = check_pack([_bill("12000", lines)], _policy())
+    assert sorted(f.kind.value for f in flags) == ["bill_total_mismatch", "unreadable"]
+
+
+def test_line_with_disagreeing_name_is_not_summed() -> None:
+    bill = PageReading(
+        page_id="b1",
+        kind=DocKind.BILL,
+        fields={"total": _val("5000", "b1")},
+        bill_lines=[
+            BillLine("Room", _val("5000", "b1")),
+            BillLine("Grand Tota1", _val("5000", "b1"), Status.REVIEW),  # maybe the total row
+        ],
+    )
+    assert check_bill_total([bill], _policy()) == []

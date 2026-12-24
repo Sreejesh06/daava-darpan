@@ -10,16 +10,32 @@ from PIL import Image
 
 from ..schema import FlagKind, PackManifest, PackTruth, PageRef, PlantedIssue, dump
 from .content import (
+    DECLARED_HTN_POLICY_UIN,
     ISSUE_PLANTERS,
     PLANTABLE_KINDS,
     POLICY_UIN,
+    POLICY_UINS,
+    STANDARD,
     PackContent,
     build_clean_pack,
 )
 from .degrade import simulate_photo
+from .heldout import HELDOUT
 from .render import render_page
 
 MIN_PER_KIND_AT_24 = 3
+
+
+def _policy_for_kinds(kinds: list[FlagKind], rng: random.Random) -> str:
+    """Onsets are planted against SAMPLE-HEALTH-001's start date; longer cover would rightly
+    not flag them. A long-standing condition is planted under 001 (inside the wait) or 003
+    (undeclared, past the wait); plant_ped_phrase moves a 003 pack outside that window to 001.
+    """
+    if FlagKind.ONSET_BEFORE_POLICY in kinds:
+        return POLICY_UIN
+    if FlagKind.PED_PHRASE in kinds:
+        return rng.choice((POLICY_UIN, DECLARED_HTN_POLICY_UIN))
+    return rng.choice(POLICY_UINS)
 
 
 def _plan_pack_issues(n: int, clean_share: float, rng: random.Random) -> list[list[FlagKind]]:
@@ -125,8 +141,12 @@ def generate(
     clean_share: float = 1 / 3,
     *,
     simulated_photo: bool = False,
+    heldout: bool = False,
 ) -> list[PackTruth]:
-    """Generate n synthetic claim packs into out_dir and return their PackTruth records."""
+    """Generate n synthetic claim packs into out_dir and return their PackTruth records.
+
+    heldout=True phrases history, onsets and diagnoses with synth/heldout.py instead.
+    """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     rng = random.Random(seed)
@@ -139,7 +159,10 @@ def generate(
     for idx, kinds in enumerate(plans, start=1):
         pack_id = f"pack_{idx:0{width}d}"
         pack_rng = random.Random(rng.randrange(1 << 32))
-        pack = build_clean_pack(pack_id, pack_rng)
+        uin = _policy_for_kinds(kinds, pack_rng)
+        pack = build_clean_pack(
+            pack_id, pack_rng, policy_uin=uin, wording=HELDOUT if heldout else STANDARD
+        )
         issues = _apply_issues(pack, kinds, pack_rng)
 
         rendered = {
@@ -153,7 +176,8 @@ def generate(
             photo_pack = PackContent(
                 pack_id=f"{pack_id}_photo",
                 pages=pack.pages,
-                policy_uin=POLICY_UIN,
+                policy_uin=pack.policy_uin,
+                wording=pack.wording,
             )
             degraded = {
                 pid: simulate_photo(img, random.Random(pack_rng.randrange(1 << 32)))

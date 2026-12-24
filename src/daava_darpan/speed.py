@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import statistics
 
-CALLS_PER_PAGE = 2  # every page is read twice with independent prompts
+CALLS_PER_PAGE = 2  # every page is read twice with independent prompts, unless one read is asked
 
 
 def _percentile(sorted_values: list[float], q: float) -> float:
@@ -13,17 +13,25 @@ def _percentile(sorted_values: list[float], q: float) -> float:
     return sorted_values[index]
 
 
-def speed_summary(seconds: list[float], usd_per_gpu_hour: float | None = None) -> dict | None:
+def speed_summary(
+    seconds: list[float],
+    usd_per_gpu_hour: float | None = None,
+    calls_per_page: int = CALLS_PER_PAGE,
+    model_load_seconds: float | None = None,
+) -> dict | None:
     """Latency per model call, pages per minute and (given a GPU price) cost per 1000 pages."""
     if not seconds:
         return None
     if any(s < 0 for s in seconds):
         raise ValueError("call timings must be non-negative")
+    if calls_per_page < 1:
+        raise ValueError(f"calls_per_page must be >= 1, got {calls_per_page}")
     ordered = sorted(seconds)
     per_call = statistics.fmean(ordered)
-    per_page = per_call * CALLS_PER_PAGE
+    per_page = per_call * calls_per_page
     summary = {
         "calls": len(ordered),
+        "calls_per_page": calls_per_page,
         "seconds_per_call_mean": round(per_call, 2),
         "seconds_per_call_p50": round(statistics.median(ordered), 2),
         "seconds_per_call_p95": round(_percentile(ordered, 0.95), 2),
@@ -34,12 +42,15 @@ def speed_summary(seconds: list[float], usd_per_gpu_hour: float | None = None) -
     }
     if usd_per_gpu_hour is not None:
         summary["usd_per_1000_pages"] = round(per_page * 1000 / 3600 * usd_per_gpu_hour, 2)
+    if model_load_seconds is not None:
+        summary["model_load_seconds"] = model_load_seconds
     return summary
 
 
 def format_speed(summary: dict) -> str:
     """Markdown table rows for a speed summary."""
     cost = summary["usd_per_1000_pages"]
+    reads = "one read" if summary.get("calls_per_page", CALLS_PER_PAGE) == 1 else "two reads"
     rows = [
         ("Model calls timed", summary["calls"]),
         ("Seconds per call (mean / p50 / p95)", "{} / {} / {}".format(
@@ -47,13 +58,15 @@ def format_speed(summary: dict) -> str:
             summary["seconds_per_call_p50"],
             summary["seconds_per_call_p95"],
         )),
-        ("Seconds per page (two reads)", summary["seconds_per_page"]),
+        (f"Seconds per page ({reads})", summary["seconds_per_page"]),
         ("Pages per minute", summary["pages_per_minute"]),
         (
             "USD per 1000 pages",
             f"{cost} at {summary['usd_per_gpu_hour']} USD/GPU-hour" if cost is not None else "n/a",
         ),
     ]  # fmt: skip
+    if summary.get("model_load_seconds") is not None:
+        rows.append(("Model load (seconds)", summary["model_load_seconds"]))
     lines = ["", "| Speed | Value |", "|---|---|"]
     lines += [f"| {name} | {value} |" for name, value in rows]
     return "\n".join(lines) + "\n"

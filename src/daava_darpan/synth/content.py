@@ -13,6 +13,13 @@ HOSPITAL_NAME = "Sample Multispeciality Hospital"
 HOSPITAL_SUBTITLE = "12 Model Road, Sample Nagar, Test City - 400001 | Reg. No. SAMPLE-HOSP-001"
 POLICY_UIN = "SAMPLE-HEALTH-001"
 POLICY_START = date(2024, 4, 1)
+MORATORIUM_POLICY_UIN = "SAMPLE-HEALTH-002"  # continuous cover since 01/04/2017
+DECLARED_HTN_POLICY_UIN = "SAMPLE-HEALTH-003"  # cover since 01/04/2021, hypertension declared
+POLICY_UINS = (POLICY_UIN, MORATORIUM_POLICY_UIN, DECLARED_HTN_POLICY_UIN)
+# Admissions 37 to 57 months into SAMPLE-HEALTH-003 cover: past the 36-month wait, before 60,
+# so a declared hypertension line is expected and must raise no flag.
+DECLARED_HTN_WINDOW = (date(2024, 5, 1), date(2026, 2, 1))
+DECLARED_HTN_LINE = "K/C/O HTN on Tab. Amlodipine 5 mg OD."
 
 PATIENTS = (
     "Aarav Sample",
@@ -43,19 +50,39 @@ CLEAN_DIAGNOSES = (
 
 CLEAN_ONSETS = ("3 days", "4 days", "5 days", "7 days", "10 days", "2 weeks")
 
+FEMALE_PATIENTS = frozenset({"Meera Testcase", "Ananya Demo", "Priya Specimen", "Divya Fiction"})
+
+# "{sex}" is filled from the patient; none of these lines describes a long-standing condition.
 CLEAN_HISTORY_SETS = (
     ["Nil significant past medical history.", "No known drug allergies."],
     ["No prior hospitalisation.", "No known drug allergies."],
     ["Nil significant past medical history.", "Non-smoker, no regular medication."],
+    ["No known comorbidities.", "No known drug allergies."],
+    ["N/K/C/O DM/HTN.", "No prior surgeries."],
+    ["Patient is a 58 years {sex}, non-smoker.", "Not a k/c/o asthma."],
+    ["Age 62 yrs, no regular medication.", "No k/c/o thyroid disorder."],
 )
 
+# Long-standing conditions other than hypertension, so they stay undeclared under every policy.
+# Each is undated or began 6+ years before admission, so it predates SAMPLE-HEALTH-003 cover
+# (01/04/2021) for every admission in DECLARED_HTN_WINDOW.
 PED_HISTORY_PHRASES = (
     "H/o occasional acidity for years",
-    "k/c/o hypertension for 5 yrs",
-    "Known case of type 2 diabetes mellitus for 4 years",
+    "Known case of type 2 diabetes mellitus for 8 years",
     "H/o bronchial asthma since 6 years",
-    "k/c/o hypothyroidism for 3 yrs on regular tablets",
+    "k/c/o hypothyroidism for 7 yrs on regular tablets",
 )
+HTN_HISTORY_PHRASES = ("k/c/o hypertension for 5 yrs",)
+
+# A written onset of years only makes sense for an illness that can last years.
+CHRONIC_DIAGNOSES = (
+    "Uncontrolled Type 2 Diabetes Mellitus",
+    "Acute Exacerbation of Bronchial Asthma",
+    "Hypertensive Urgency",
+    "Acute Exacerbation of COPD",
+)
+# Every one of these began before SAMPLE-HEALTH-001 cover (01/04/2024) for any generated admission.
+OLD_ONSETS = ("3 years", "4 years", "since 2019", "5 yrs")
 
 CLEAN_ROOM_RENTS = (2500, 3000, 3500, 4000, 4500)
 
@@ -82,6 +109,30 @@ CLEAN_MEDICATIONS = (
     "Tab. Cefixime 200mg - 1 tab twice daily after meals x 5 days",
 )
 
+
+@dataclass(frozen=True)
+class Wording:
+    """Every phrase list the rules read; a held-out set swaps all of them at once."""
+
+    clean_history_sets: tuple[list[str], ...]
+    clean_onsets: tuple[str, ...]
+    ped_phrases: tuple[str, ...]  # never hypertension, so undeclared under every policy
+    htn_phrases: tuple[str, ...]
+    declared_htn_line: str
+    chronic_diagnoses: tuple[str, ...]
+    old_onsets: tuple[str, ...]
+
+
+STANDARD = Wording(
+    clean_history_sets=CLEAN_HISTORY_SETS,
+    clean_onsets=CLEAN_ONSETS,
+    ped_phrases=PED_HISTORY_PHRASES,
+    htn_phrases=HTN_HISTORY_PHRASES,
+    declared_htn_line=DECLARED_HTN_LINE,
+    chronic_diagnoses=CHRONIC_DIAGNOSES,
+    old_onsets=OLD_ONSETS,
+)
+
 PLANTABLE_KINDS: tuple[FlagKind, ...] = tuple(
     kind for kind in FlagKind if kind is not FlagKind.UNREADABLE
 )
@@ -106,6 +157,7 @@ class PackContent:
     pack_id: str
     pages: list[PageContent]
     policy_uin: str = POLICY_UIN
+    wording: Wording = STANDARD
 
     def page_of(self, kind: DocKind) -> PageContent | None:
         """Return the first page matching kind, or None if absent."""
@@ -153,13 +205,20 @@ def build_clean_pack(
     pack_id: str,
     rng: random.Random,
     include_prescription: bool | None = None,
+    policy_uin: str = POLICY_UIN,
+    wording: Wording = STANDARD,
 ) -> PackContent:
-    """Build a clean synthetic claim pack consistent with SAMPLE-HEALTH-001."""
+    """Build a pack with no actionable issue under the given sample policy.
+
+    Under the 7-year policy a long-standing condition may appear: past 60 months of cover it
+    is information only, not an issue.
+    """
     patient = rng.choice(PATIENTS)
     doctor = rng.choice(DOCTORS)
     diagnosis = rng.choice(CLEAN_DIAGNOSES)
-    onset = rng.choice(CLEAN_ONSETS)
-    history = list(rng.choice(CLEAN_HISTORY_SETS))
+    onset = rng.choice(wording.clean_onsets)
+    sex = "female" if patient in FEMALE_PATIENTS else "male"
+    history = [line.format(sex=sex) for line in rng.choice(wording.clean_history_sets)]
 
     # Admission >= 60 days after policy start and <= Dec 2026 so clean onset is post-start
     # and a 3-year planted onset always precedes policy start (01/04/2024).
@@ -168,6 +227,11 @@ def build_clean_pack(
     discharge = admit + timedelta(days=room_days)
     room_rent = rng.choice(CLEAN_ROOM_RENTS)
 
+    lo, hi = DECLARED_HTN_WINDOW
+    if policy_uin == DECLARED_HTN_POLICY_UIN and lo <= admit < hi:
+        history = [wording.declared_htn_line, *(line for line in history if "HTN" not in line)]
+    if policy_uin == MORATORIUM_POLICY_UIN and rng.random() < 0.5:
+        history.append(rng.choice(wording.ped_phrases + wording.htn_phrases))
     admit_s = format_date(admit)
     discharge_s = format_date(discharge)
 
@@ -231,37 +295,48 @@ def build_clean_pack(
 
     for page in pages:
         assert set(page.fields) == set(FIELDS[page.kind])
-    return PackContent(pack_id=pack_id, pages=pages)
+    return PackContent(pack_id=pack_id, pages=pages, policy_uin=policy_uin, wording=wording)
 
 
 def plant_ped_phrase(pack: PackContent, rng: random.Random) -> PlantedIssue:
-    """Plant a pre-existing disease phrase into the discharge summary history."""
+    """Plant a long-standing condition into the history, as an issue the policy cover allows.
+
+    Under SAMPLE-HEALTH-001 it is inside the waiting period. Under SAMPLE-HEALTH-003 it is an
+    undeclared condition past the wait; outside that window the pack moves to 001, because past
+    60 months of cover the line is information only.
+    """
     summary = pack.page_of(DocKind.DISCHARGE_SUMMARY)
     assert summary is not None
-    phrase = rng.choice(PED_HISTORY_PHRASES)
-    summary.history_lines.append(phrase)
+    phrases = pack.wording.ped_phrases
+    lo, hi = DECLARED_HTN_WINDOW
+    admit = parse_date(summary.fields["admission_date"])
+    if pack.policy_uin != DECLARED_HTN_POLICY_UIN or not lo <= admit < hi:
+        pack.policy_uin = POLICY_UIN
+        phrases = phrases + pack.wording.htn_phrases
+    summary.history_lines.append(rng.choice(phrases))
     return PlantedIssue(FlagKind.PED_PHRASE, summary.page_id, "history_lines")
 
 
 def plant_onset_before_policy(pack: PackContent, rng: random.Random) -> PlantedIssue:
-    """Set symptom onset to 3 years so onset precedes the policy start date."""
-    del rng
+    """Show an illness began before cover: an older prescription, or a chronic illness's onset.
+
+    Planted under SAMPLE-HEALTH-001, whose cover starts on POLICY_START.
+    """
+    rx = pack.page_of(DocKind.PRESCRIPTION)
+    if rx is not None and rng.random() < 0.45:
+        earlier = POLICY_START - timedelta(days=rng.randint(30, 400))
+        rx.fields["prescription_date"] = format_date(earlier)
+        return PlantedIssue(FlagKind.ONSET_BEFORE_POLICY, rx.page_id, "prescription_date")
+
     summary = pack.page_of(DocKind.DISCHARGE_SUMMARY)
     assert summary is not None
-    summary.fields["onset"] = "3 years"
+    summary.fields["diagnosis"] = rng.choice(pack.wording.chronic_diagnoses)
+    summary.fields["onset"] = rng.choice(pack.wording.old_onsets)
     return PlantedIssue(FlagKind.ONSET_BEFORE_POLICY, summary.page_id, "onset")
 
 
 def plant_date_mismatch(pack: PackContent, rng: random.Random) -> PlantedIssue:
-    """Introduce a date discrepancy on the bill admission date or prescription year."""
-    rx = pack.page_of(DocKind.PRESCRIPTION)
-    if rx is not None and rng.random() < 0.45:
-        orig = parse_date(rx.fields["prescription_date"])
-        # Year typo before policy start (01/04/2024); clamp Feb 29 to Feb 28 for non-leap 2023.
-        day = 28 if (orig.month == 2 and orig.day == 29) else orig.day
-        rx.fields["prescription_date"] = format_date(date(2023, orig.month, day))
-        return PlantedIssue(FlagKind.DATE_MISMATCH, rx.page_id, "prescription_date")
-
+    """Shift the bill's admission date by a day against the discharge summary."""
     bill = pack.page_of(DocKind.BILL)
     assert bill is not None
     orig = parse_date(bill.fields["admission_date"])

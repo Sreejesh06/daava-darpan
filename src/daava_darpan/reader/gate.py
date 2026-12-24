@@ -2,20 +2,21 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import re
 from collections.abc import Callable
-from itertools import zip_longest
+from difflib import SequenceMatcher
 from pathlib import Path
 
-from ..normalize import normalize_amount, normalize_date
+from ..normalize import YESNO_FIELDS, normalize_amount, normalize_date, normalize_yesno
 from ..schema import FIELDS, BillLine, DocKind, PageReading, Status, Value
 from .backends import Backend
 from .prompts import BILL_ITEMS_LABEL, HISTORY_LABEL, LABELS, prompts_for
 
 _DATE_FIELDS = frozenset({"admission_date", "discharge_date", "bill_date", "prescription_date"})
 _AMOUNT_FIELDS = frozenset({"total", "room_rent_per_day"})
-_YESNO_FIELDS = frozenset({"hospital_stamp", "doctor_signature"})
+_SHORT_FIELDS = _DATE_FIELDS | _AMOUNT_FIELDS | YESNO_FIELDS
 
 _FENCE_RE = re.compile(r"```[a-zA-Z0-9_-]*")
 
@@ -27,8 +28,18 @@ _NOT_READ = frozenset(
         "i dont know", "i do not know",
     }
 )  # fmt: skip
-_YES = frozenset({"yes", "present", "true", "available", "signed", "stamped", "yes, present"})
-_NO = frozenset({"no", "absent", "false", "not present", "missing", "no, absent"})
+_TAG_RE = re.compile(r"<\s*[a-z][a-z _-]*>", re.IGNORECASE)
+_ABSTAIN_RE = re.compile(
+    r"\b(?:can'?t|cannot|can not|could not|couldn'?t) (?:read|see|make out)"
+    r"|\btoo (?:blurred|blurry|faded|dark)\b|\bnot (?:legible|readable)\b"
+    r"|\b(?:writing|handwriting|text|image|photo|page|print)\b[^.]{0,20}\b(?:not clear|unclear)\b"
+    r"|\bunable to (?:read|see|determine|make out)\b|\bi (?:don'?t|do not) know\b",
+    re.IGNORECASE,
+)
+# "Not clear" is ordinary clinical wording ("etiology not clear"), so only short fields drop it.
+_SHORT_ABSTAIN_RE = re.compile(r"\b(?:not clear|unclear)\b", re.IGNORECASE)
+# Dates, amounts and yes/no answers are short; a long sentence there is the model explaining.
+_MAX_SHORT_WORDS = 12
 _HISTORY = "history"
 _ITEMS = "items"
 
@@ -72,26 +83,55 @@ def _field_for(key: str) -> str | None:
     return _KEYS.get(_canon(key))
 
 
-def _is_readable(raw: str | None) -> bool:
+def _is_readable(raw: str | None, short: bool = False) -> bool:
+    """False for empty values and the ways a model says it could not read one."""
     if raw is None:
         return False
-    cleaned = raw.strip().rstrip(".").strip()
-    return bool(cleaned) and cleaned.casefold() not in _NOT_READ
+    cleaned = raw.replace("\u2019", "'").strip().rstrip(".").strip()
+    if not cleaned or cleaned.casefold() in _NOT_READ:
+        return False
+    if _TAG_RE.search(cleaned) or _ABSTAIN_RE.search(cleaned):
+        return False
+    if short and _SHORT_ABSTAIN_RE.search(cleaned):
+        return False
+    return not (short and len(cleaned.split()) > _MAX_SHORT_WORDS)
 
 
-def _normalize_text(raw: str) -> str:
-    return " ".join(raw.split()).casefold()
+_UNIT_WORDS = {
+    "yr": "years", "yrs": "years", "year": "years", "mo": "months", "mos": "months",
+    "month": "months", "wk": "weeks", "wks": "weeks", "week": "weeks",
+}  # fmt: skip
 
 
-def _normalize_text_field(field_name: str, raw: str) -> tuple[str, str]:
-    """Return (comparison_key, canonical_value) for non-date, non-amount readable fields."""
-    if field_name in _YESNO_FIELDS:
-        folded = raw.strip().rstrip(".").casefold()
-        if folded in _YES:
-            return "yes", "yes"
-        if folded in _NO:
-            return "no", "no"
-    return _normalize_text(raw), raw.strip()
+def _text_key(raw: str) -> str:
+    """Comparison key ignoring case, punctuation and spacing, with yrs/mos/wks spelled out."""
+    words = re.sub(r"(\d)([a-z])", r"\1 \2", re.sub(r"[^a-z0-9]+", " ", raw.casefold())).split()
+    return " ".join(_UNIT_WORDS.get(word, word) for word in words)
+
+
+def _ratio(key_a: str, key_b: str) -> float:
+    return SequenceMatcher(None, key_a, key_b).ratio() if key_a and key_b else 0.0
+
+
+def _pair(
+    n_a: int,
+    n_b: int,
+    passes: tuple[Callable[[int, int], bool], ...],
+    score: Callable[[int, int], float],
+) -> list[int | None]:
+    """For each read A item, the index of its read B item: each pass takes the best free match."""
+    pairs: list[int | None] = [None] * n_a
+    free = list(range(n_b))
+    for matches in passes:
+        for i in range(n_a):
+            if pairs[i] is not None:
+                continue
+            candidates = [j for j in free if matches(i, j)]
+            if candidates:
+                best = max(candidates, key=lambda j: score(i, j))
+                pairs[i] = best
+                free.remove(best)
+    return pairs
 
 
 def _coerce_scalar(value: object) -> str | None:
@@ -119,14 +159,15 @@ def _parse_json_read(raw: str) -> dict[str, object] | None:
     return obj if isinstance(obj, dict) else None
 
 
-def _parse_lines_read(
-    raw: str,
-    expected_fields: tuple[str, ...],
-) -> tuple[dict[str, str], list[str], list[tuple[str, str]]]:
+# One read parsed into (fields, history lines, bill items as (description, amount)).
+_Read = tuple[dict[str, str], list[str], list[tuple[str, str | None]]]
+
+
+def _parse_lines_read(raw: str, expected_fields: tuple[str, ...]) -> _Read:
     """Parse plain `key: value`, `history: ...`, and `item: desc | amount` lines."""
     fields: dict[str, str] = {}
     history: list[str] = []
-    items: list[tuple[str, str]] = []
+    items: list[tuple[str, str | None]] = []
     expected = set(expected_fields)
 
     for line in raw.splitlines():
@@ -158,7 +199,7 @@ def _gate_parsed(
     raw_b: str,
     page_id: str,
 ) -> Value:
-    """Gate two readable date or amount strings; never ACCEPT if either fails to parse."""
+    """Gate two readable date, amount or yes/no strings; never ACCEPT if either fails to parse."""
     parsed_a = normalizer(raw_a)
     parsed_b = normalizer(raw_b)
     if parsed_a is None or parsed_b is None:
@@ -173,58 +214,57 @@ def _gate_parsed(
 
 
 def _gate_field(field_name: str, raw_a: str | None, raw_b: str | None, page_id: str) -> Value:
-    if not _is_readable(raw_a) or not _is_readable(raw_b):
+    short = field_name in _SHORT_FIELDS
+    if not _is_readable(raw_a, short) or not _is_readable(raw_b, short):
         return Value(text=None, status=Status.ABSTAIN, page_id=page_id, reads=(raw_a, raw_b))
     assert raw_a is not None and raw_b is not None
     if field_name in _DATE_FIELDS:
         return _gate_parsed(normalize_date, raw_a, raw_b, page_id)
     if field_name in _AMOUNT_FIELDS:
         return _gate_parsed(normalize_amount, raw_a, raw_b, page_id)
-    norm_a, value_a = _normalize_text_field(field_name, raw_a)
-    norm_b, _ = _normalize_text_field(field_name, raw_b)
-    status = Status.ACCEPT if norm_a == norm_b else Status.REVIEW
-    return Value(text=value_a, status=status, page_id=page_id, reads=(raw_a, raw_b))
+    if field_name in YESNO_FIELDS:
+        return _gate_parsed(normalize_yesno, raw_a, raw_b, page_id)
+    status = Status.ACCEPT if _text_key(raw_a) == _text_key(raw_b) else Status.REVIEW
+    return Value(text=raw_a.strip(), status=status, page_id=page_id, reads=(raw_a, raw_b))
+
+
+_HISTORY_RATIO = 0.9
 
 
 def _gate_history(a_lines: list[str], b_lines: list[str], page_id: str) -> list[Value]:
-    b_remaining = [(_normalize_text(line), line) for line in b_lines if _is_readable(line)]
+    """Pair history lines by content: same key first, then near-identical; only the same key
+    is ACCEPT, so a near pair ("10 years" vs "18 years") becomes one REVIEW value."""
+    a_kept = [line for line in a_lines if _is_readable(line)]
+    b_kept = [line for line in b_lines if _is_readable(line)]
+    a_keys = [_text_key(line) for line in a_kept]
+    b_keys = [_text_key(line) for line in b_kept]
+
+    def score(i: int, j: int) -> float:
+        return _ratio(a_keys[i], b_keys[j])
+
+    pairs = _pair(
+        len(a_kept),
+        len(b_kept),
+        (lambda i, j: a_keys[i] == b_keys[j], lambda i, j: score(i, j) >= _HISTORY_RATIO),
+        score,
+    )
     gated: list[Value] = []
-    for a_line in a_lines:
-        if not _is_readable(a_line):
-            continue
-        norm_a = _normalize_text(a_line)
-        match_idx = next(
-            (i for i, (norm_b, _) in enumerate(b_remaining) if norm_b == norm_a),
-            None,
-        )
-        if match_idx is not None:
-            _, b_line = b_remaining.pop(match_idx)
-            gated.append(
-                Value(
-                    text=a_line.strip(),
-                    status=Status.ACCEPT,
-                    page_id=page_id,
-                    reads=(a_line, b_line),
-                )
-            )
+    for i, (a_line, j) in enumerate(zip(a_kept, pairs, strict=True)):
+        if j is None:
+            reads: tuple[str | None, str | None] = (a_line, None)
+            status = Status.REVIEW
         else:
+            reads = (a_line, b_kept[j])
+            status = Status.ACCEPT if a_keys[i] == b_keys[j] else Status.REVIEW
+        gated.append(Value(text=a_line.strip(), status=status, page_id=page_id, reads=reads))
+    paired_b = set(pairs)
+    for j, b_line in enumerate(b_kept):
+        if j not in paired_b:
             gated.append(
                 Value(
-                    text=a_line.strip(),
-                    status=Status.REVIEW,
-                    page_id=page_id,
-                    reads=(a_line, None),
+                    text=b_line.strip(), status=Status.REVIEW, page_id=page_id, reads=(None, b_line)
                 )
             )
-    for _, b_line in b_remaining:
-        gated.append(
-            Value(
-                text=b_line.strip(),
-                status=Status.REVIEW,
-                page_id=page_id,
-                reads=(None, b_line),
-            )
-        )
     return gated
 
 
@@ -243,7 +283,7 @@ def _extract_a_bill_lines(a_raw_lines: object) -> list[tuple[str, str | None]]:
         raw_desc = next((by_canon[k] for k in _DESC_KEYS if k in by_canon), None)
         desc = str(raw_desc).strip() if raw_desc is not None else ""
         raw_amt = _coerce_scalar(next((by_canon[k] for k in _AMOUNT_KEYS if k in by_canon), None))
-        if not desc and not _is_readable(raw_amt):
+        if not desc and not _is_readable(raw_amt, short=True):
             continue
         items.append((desc, raw_amt))
     return items
@@ -254,7 +294,7 @@ def _single_read_amount(
     reads: tuple[str | None, str | None],
     page_id: str,
 ) -> Value:
-    if not _is_readable(raw_amt):
+    if not _is_readable(raw_amt, short=True):
         return Value(text=None, status=Status.ABSTAIN, page_id=page_id, reads=reads)
     assert raw_amt is not None
     parsed = normalize_amount(raw_amt)
@@ -262,82 +302,142 @@ def _single_read_amount(
     return Value(text=text, status=Status.REVIEW, page_id=page_id, reads=reads)
 
 
+_PAIR_RATIO = 0.6
+# Below this, two descriptions are different items even when their amounts match.
+_AMOUNT_ONLY_RATIO = 0.3
+
+
+def _amount_key(raw_amt: str | None) -> str | None:
+    return normalize_amount(raw_amt) if _is_readable(raw_amt, short=True) else None
+
+
+def _pair_bill_lines(
+    a_items: list[tuple[str, str | None]],
+    b_items: list[tuple[str, str | None]],
+) -> list[int | None]:
+    """For each read A line, the index of its read B line, matched by content not position.
+
+    Passes: same amount and similar description, then similar description, then same amount
+    with a loosely similar or missing description. Description comes before amount alone so two
+    lines whose amounts the reads swap stay apart.
+    """
+    a_keys = [(_text_key(d), _amount_key(amt)) for d, amt in a_items]
+    b_keys = [(_text_key(d), _amount_key(amt)) for d, amt in b_items]
+
+    def ratio(i: int, j: int) -> float:
+        return _ratio(a_keys[i][0], b_keys[j][0])
+
+    def same_amount(i: int, j: int) -> bool:
+        return a_keys[i][1] is not None and a_keys[i][1] == b_keys[j][1]
+
+    def loosely_same(i: int, j: int) -> bool:
+        return not a_keys[i][0] or not b_keys[j][0] or ratio(i, j) >= _AMOUNT_ONLY_RATIO
+
+    passes: tuple[Callable[[int, int], bool], ...] = (
+        lambda i, j: same_amount(i, j) and ratio(i, j) >= _PAIR_RATIO,
+        lambda i, j: ratio(i, j) >= _PAIR_RATIO,
+        lambda i, j: same_amount(i, j) and loosely_same(i, j),
+    )
+    return _pair(len(a_items), len(b_items), passes, ratio)
+
+
 def _gate_bill_lines(
-    a_raw_lines: object,
-    b_items: list[tuple[str, str]],
+    a_items: list[tuple[str, str | None]],
+    b_items: list[tuple[str, str | None]],
     page_id: str,
 ) -> list[BillLine]:
-    a_items = _extract_a_bill_lines(a_raw_lines)
-    clean_b = [(desc, raw_amt) for desc, raw_amt in b_items if desc or _is_readable(raw_amt)]
+    clean_b = [(d, amt) for d, amt in b_items if d or _is_readable(amt, short=True)]
+    pairs = _pair_bill_lines(a_items, clean_b)
 
     gated: list[BillLine] = []
-    for a_entry, b_entry in zip_longest(a_items, clean_b):
-        if a_entry is not None and b_entry is not None:
-            desc_a, raw_a = a_entry
-            desc_b, raw_b = b_entry
-            desc = desc_a or desc_b
-            if not _is_readable(raw_a) or not _is_readable(raw_b):
-                amount_value = Value(
-                    text=None,
-                    status=Status.ABSTAIN,
-                    page_id=page_id,
-                    reads=(raw_a, raw_b),
-                )
-            else:
-                assert raw_a is not None and raw_b is not None
-                amount_value = _gate_parsed(normalize_amount, raw_a, raw_b, page_id)
-        elif a_entry is not None:
-            desc, raw_a = a_entry
+    for (desc_a, raw_a), j in zip(a_items, pairs, strict=True):
+        if j is None:
             amount_value = _single_read_amount(raw_a, (raw_a, None), page_id)
+            gated.append(BillLine(desc_a, amount_value, description_status=Status.REVIEW))
+            continue
+        desc_b, raw_b = clean_b[j]
+        if not _is_readable(raw_a, short=True) or not _is_readable(raw_b, short=True):
+            amount_value = Value(
+                text=None,
+                status=Status.ABSTAIN,
+                page_id=page_id,
+                reads=(raw_a, raw_b),
+            )
         else:
-            assert b_entry is not None
-            desc, raw_b = b_entry
+            assert raw_a is not None and raw_b is not None
+            amount_value = _gate_parsed(normalize_amount, raw_a, raw_b, page_id)
+        key_a, key_b = _text_key(desc_a), _text_key(desc_b)
+        # Lines paired on amount alone may be two different items; never accept that amount.
+        disagree = key_a != key_b and _ratio(key_a, key_b) < _PAIR_RATIO
+        if disagree and amount_value.status is Status.ACCEPT:
+            amount_value = dataclasses.replace(amount_value, status=Status.REVIEW)
+        desc_status = Status.ACCEPT if key_a == key_b else Status.REVIEW
+        gated.append(BillLine(desc_a or desc_b, amount_value, description_status=desc_status))
+    paired_b = set(pairs)
+    for j, (desc_b, raw_b) in enumerate(clean_b):
+        if j not in paired_b:
             amount_value = _single_read_amount(raw_b, (None, raw_b), page_id)
-        gated.append(BillLine(description=desc, amount=amount_value))
+            gated.append(BillLine(desc_b, amount_value, description_status=Status.REVIEW))
     return gated
 
 
-class GatedReader:
-    """Reader that runs two independent prompts per page and gates every extracted value."""
+def _parse_json_fields(raw: str, expected_fields: tuple[str, ...]) -> _Read:
+    """Parse the JSON read into the same shape as the line read."""
+    by_field: dict[str, object] = {}
+    for key, value in (_parse_json_read(raw) or {}).items():
+        field = _field_for(str(key))
+        if field is not None and field not in by_field:
+            by_field[field] = value
+    fields: dict[str, str] = {}
+    for name in expected_fields:
+        scalar = _coerce_scalar(by_field.get(name))
+        if scalar is not None:
+            fields[name] = scalar
+    hist_raw = by_field.get(_HISTORY)
+    history = [h for h in hist_raw if isinstance(h, str)] if isinstance(hist_raw, list) else []
+    return fields, history, _extract_a_bill_lines(by_field.get(_ITEMS))
 
-    def __init__(self, backend: Backend) -> None:
+
+_READ_CHOICES = ("ab", "a", "b")
+
+
+class GatedReader:
+    """Reader that runs two independent prompts per page and gates every extracted value.
+
+    `reads="a"` or `"b"` asks only that prompt and gates the read against itself, to measure
+    what the second read adds.
+    """
+
+    def __init__(self, backend: Backend, reads: str = "ab") -> None:
+        if reads not in _READ_CHOICES:
+            raise ValueError(f"reads must be one of {', '.join(_READ_CHOICES)}, got {reads!r}")
         self._backend = backend
+        self._reads = reads
 
     def read(self, image: Path, kind: DocKind, page_id: str) -> PageReading:
-        """Read a page image with two independent prompts and reconcile them into PageReading."""
+        """Read a page image with the chosen prompts and reconcile them into PageReading."""
         prompt_a, prompt_b = prompts_for(kind)
-        raw_a = self._backend.generate(image, prompt_a.prompt_id, prompt_a.text)
-        raw_b = self._backend.generate(image, prompt_b.prompt_id, prompt_b.text)
-
         expected = FIELDS[kind]
-        parsed_a = _parse_json_read(raw_a)
-        a_by_field: dict[str, object] = {}
-        for key, value in (parsed_a or {}).items():
-            field = _field_for(str(key))
-            if field is not None and field not in a_by_field:
-                a_by_field[field] = value
-        b_fields, b_history, b_items = _parse_lines_read(raw_b, expected)
+        parsed: dict[str, _Read] = {}
+        if "a" in self._reads:
+            raw_a = self._backend.generate(image, prompt_a.prompt_id, prompt_a.text)
+            parsed["a"] = _parse_json_fields(raw_a, expected)
+        if "b" in self._reads:
+            raw_b = self._backend.generate(image, prompt_b.prompt_id, prompt_b.text)
+            parsed["b"] = _parse_lines_read(raw_b, expected)
+        fields_a, history_a, items_a = parsed[self._reads[0]]
+        fields_b, history_b, items_b = parsed[self._reads[-1]]
 
-        fields: dict[str, Value] = {}
-        for name in expected:
-            val_a = _coerce_scalar(a_by_field.get(name))
-            val_b = b_fields.get(name)
-            fields[name] = _gate_field(name, val_a, val_b, page_id)
-
+        fields = {
+            name: _gate_field(name, fields_a.get(name), fields_b.get(name), page_id)
+            for name in expected
+        }
         history_lines: list[Value] = []
         if kind is DocKind.DISCHARGE_SUMMARY:
-            a_hist_raw = a_by_field.get(_HISTORY)
-            a_history = (
-                [item for item in a_hist_raw if isinstance(item, str)]
-                if isinstance(a_hist_raw, list)
-                else []
-            )
-            history_lines = _gate_history(a_history, b_history, page_id)
-
+            history_lines = _gate_history(history_a, history_b, page_id)
         bill_lines: list[BillLine] = []
         if kind is DocKind.BILL:
-            a_bill_raw = a_by_field.get(_ITEMS)
-            bill_lines = _gate_bill_lines(a_bill_raw, b_items, page_id)
+            bill_lines = _gate_bill_lines(items_a, items_b, page_id)
 
         return PageReading(
             page_id=page_id,
