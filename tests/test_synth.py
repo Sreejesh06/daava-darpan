@@ -356,3 +356,13 @@ def test_generated_packs_use_every_policy_and_clean_history_lines(tmp_path: Path
     for expected in ("No known comorbidities.", "N/K/C/O DM/HTN.", "K/C/O HTN"):
         assert any(line.startswith(expected) for line in lines), expected
     assert any(" years male" in line or " years female" in line for line in lines)
+
+
+def test_printed_date_styles_normalise_back_to_truth() -> None:
+    from datetime import date
+
+    from daava_darpan.normalize import normalize_date
+    from daava_darpan.synth.render import DATE_STYLES
+
+    for style in DATE_STYLES:
+        assert normalize_date(date(2025, 3, 9).strftime(style)) == "09/03/2025", style
