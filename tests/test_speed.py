@@ -1,6 +1,7 @@
 import pytest
 
 from daava_darpan.reader import RecordingBackend, RecordingStore
+from daava_darpan.reader.backends import device_map
 from daava_darpan.speed import format_speed, speed_summary
 
 
@@ -32,6 +33,7 @@ def test_recording_backend_stores_call_seconds(tmp_path):
     RecordingBackend(Inner(), RecordingStore(path, tag="patram-nf4")).generate(image, "a", "p")
 
     reloaded = RecordingStore(path, tag="patram-nf4")
+    assert reloaded.get(image, "a", "p") == "{}"
     assert len(reloaded.seconds) == 1 and reloaded.seconds[0] >= 0
 
 
@@ -44,3 +46,22 @@ def test_store_refuses_outputs_from_another_model_setup(tmp_path):
     with pytest.raises(ValueError, match="separate recordings file"):
         RecordingStore(path, tag="patram-int8")
     assert RecordingStore(path).get(image, "a", "p") == "{}"  # replay reads any tag
+
+
+def test_single_read_runs_and_model_load_time():
+    summary = speed_summary([10.0, 20.0], calls_per_page=1, model_load_seconds=95.4)
+    assert summary["seconds_per_page"] == 15.0
+    assert summary["model_load_seconds"] == 95.4
+    table = format_speed(summary)
+    assert "| Model load (seconds) | 95.4 |" in table
+    assert "one read" in table
+    assert "Model load" not in format_speed(speed_summary([10.0]))
+    with pytest.raises(ValueError):
+        speed_summary([1.0], calls_per_page=0)
+
+
+def test_quantised_weights_stay_on_one_gpu():
+    assert device_map("nf4", cuda=True) == {"": 0}
+    assert device_map("int8", cuda=True) == {"": 0}
+    assert device_map("fp16", cuda=True) == "auto"  # 16 GB of weights spread over two T4s
+    assert device_map("nf4", cuda=False) == "auto"

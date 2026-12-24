@@ -586,6 +586,7 @@ def test_patram_backend_uses_float16_for_model_and_inputs(
     fake_torch = types.ModuleType("torch")
     fake_torch.float16 = "fake-fp16"
     fake_torch.inference_mode = contextlib.nullcontext
+    fake_torch.cuda = types.SimpleNamespace(is_available=lambda: True)
 
     fake_transformers = types.ModuleType("transformers")
     fake_transformers.AutoModelForImageTextToText = FakeAutoModel
@@ -600,6 +601,8 @@ def test_patram_backend_uses_float16_for_model_and_inputs(
 
     assert out == '{"total": "100"}'
     assert recorded["from_pretrained_kwargs"]["torch_dtype"] == "fake-fp16"
+    assert recorded["from_pretrained_kwargs"]["device_map"] == {"": 0}
+    assert backend.load_seconds >= 0
     assert recorded["to_args"] == ("cuda:0", "fake-fp16")
     assert recorded["processor_call"] == ("<chat text>", 1, "pt")
     assert recorded["messages"][0]["content"][0] == {"type": "image"}
