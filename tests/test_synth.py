@@ -13,12 +13,28 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
+from daava_darpan.pipeline import check_pack
 from daava_darpan.policy import policy_for
-from daava_darpan.schema import FIELDS, DocKind, FlagKind, load_manifest, load_truth
+from daava_darpan.rules.dates import months_between
+from daava_darpan.schema import (
+    FIELDS,
+    BillLine,
+    DocKind,
+    FlagKind,
+    PageReading,
+    Status,
+    Value,
+    load_manifest,
+    load_truth,
+)
 from daava_darpan.synth import generate
 from daava_darpan.synth.content import (
+    DECLARED_HTN_POLICY_UIN,
+    DECLARED_HTN_WINDOW,
+    MORATORIUM_POLICY_UIN,
     PLANTABLE_KINDS,
     POLICY_START,
+    POLICY_UINS,
     build_clean_pack,
     format_inr,
     parse_date,
@@ -171,7 +187,7 @@ def test_generate_24_packs_coverage_schema_and_images(tmp_path: Path) -> None:
         truth = load_truth(pack_dir / "truth.json")
 
         assert manifest.pack_id == truth.pack_id
-        assert manifest.policy_uin == "SAMPLE-HEALTH-001"
+        assert manifest.policy_uin in POLICY_UINS
         assert truth.condition == "render"
 
         kind_by_page = {ref.page_id: ref.kind for ref in manifest.pages}
@@ -287,3 +303,56 @@ def test_validation_guards(tmp_path: Path) -> None:
     del pack.pages[0].fields["onset"]
     with pytest.raises(ValueError):
         render_page(pack.pages[0], seed=1)
+
+
+def _perfect_readings(pack) -> list[PageReading]:
+    def val(text: str, page_id: str) -> Value:
+        return Value(text, Status.ACCEPT, page_id)
+
+    return [
+        PageReading(
+            page_id=p.page_id,
+            kind=p.kind,
+            fields={k: val(v, p.page_id) for k, v in p.fields.items()},
+            history_lines=[val(h, p.page_id) for h in p.history_lines],
+            bill_lines=[BillLine(d, val(str(a), p.page_id)) for d, a in p.bill_lines],
+        )
+        for p in pack.pages
+    ]
+
+
+def test_extra_policies_match_the_generator() -> None:
+    moratorium = policy_for(MORATORIUM_POLICY_UIN)
+    declared = policy_for(DECLARED_HTN_POLICY_UIN)
+    assert moratorium.first_inception_date == "01/04/2017"
+    assert declared.first_inception_date == "01/04/2021"
+    assert declared.declared_conditions == ("htn",)
+    start = parse_date(declared.first_inception_date)
+    lo, hi = DECLARED_HTN_WINDOW
+    assert months_between(start, lo) >= declared.ped_waiting_months
+    assert months_between(start, hi) < 60
+
+
+@pytest.mark.parametrize("uin", POLICY_UINS)
+def test_clean_packs_raise_no_flag_under_every_policy(uin: str) -> None:
+    policy = policy_for(uin)
+    saw_htn_line = False
+    for seed in range(40):
+        pack = build_clean_pack("p", random.Random(seed), policy_uin=uin)
+        assert pack.policy_uin == uin
+        lines = pack.page_of(DocKind.DISCHARGE_SUMMARY).history_lines  # type: ignore[union-attr]
+        saw_htn_line |= any(line.startswith("K/C/O HTN") for line in lines)
+        assert sum("HTN" in line for line in lines) <= 1  # never "K/C/O HTN" and "N/K/C/O HTN"
+        flags = check_pack(_perfect_readings(pack), policy)
+        assert flags == [], (seed, lines, flags)
+    assert saw_htn_line is (uin == DECLARED_HTN_POLICY_UIN)
+
+
+def test_generated_packs_use_every_policy_and_clean_history_lines(tmp_path: Path) -> None:
+    truths = generate(tmp_path, n=24, seed=7)
+    uins = {load_manifest(tmp_path / t.pack_id / "pack.json").policy_uin for t in truths}
+    assert uins == set(POLICY_UINS)
+    lines = [h for t in truths for hs in t.history_lines.values() for h in hs]
+    for expected in ("No known comorbidities.", "N/K/C/O DM/HTN.", "K/C/O HTN"):
+        assert any(line.startswith(expected) for line in lines), expected
+    assert any(" years male" in line or " years female" in line for line in lines)

@@ -13,6 +13,13 @@ HOSPITAL_NAME = "Sample Multispeciality Hospital"
 HOSPITAL_SUBTITLE = "12 Model Road, Sample Nagar, Test City - 400001 | Reg. No. SAMPLE-HOSP-001"
 POLICY_UIN = "SAMPLE-HEALTH-001"
 POLICY_START = date(2024, 4, 1)
+MORATORIUM_POLICY_UIN = "SAMPLE-HEALTH-002"  # continuous cover since 01/04/2017
+DECLARED_HTN_POLICY_UIN = "SAMPLE-HEALTH-003"  # cover since 01/04/2021, hypertension declared
+POLICY_UINS = (POLICY_UIN, MORATORIUM_POLICY_UIN, DECLARED_HTN_POLICY_UIN)
+# Admissions 37 to 57 months into SAMPLE-HEALTH-003 cover: past the 36-month wait, before 60,
+# so a declared hypertension line is expected and must raise no flag.
+DECLARED_HTN_WINDOW = (date(2024, 5, 1), date(2026, 2, 1))
+DECLARED_HTN_LINE = "K/C/O HTN on Tab. Amlodipine 5 mg OD."
 
 PATIENTS = (
     "Aarav Sample",
@@ -43,10 +50,17 @@ CLEAN_DIAGNOSES = (
 
 CLEAN_ONSETS = ("3 days", "4 days", "5 days", "7 days", "10 days", "2 weeks")
 
+FEMALE_PATIENTS = frozenset({"Meera Testcase", "Ananya Demo", "Priya Specimen", "Divya Fiction"})
+
+# "{sex}" is filled from the patient; none of these lines describes a long-standing condition.
 CLEAN_HISTORY_SETS = (
     ["Nil significant past medical history.", "No known drug allergies."],
     ["No prior hospitalisation.", "No known drug allergies."],
     ["Nil significant past medical history.", "Non-smoker, no regular medication."],
+    ["No known comorbidities.", "No known drug allergies."],
+    ["N/K/C/O DM/HTN.", "No prior surgeries."],
+    ["Patient is a 58 years {sex}, non-smoker.", "Not a k/c/o asthma."],
+    ["Age 62 yrs, no regular medication.", "No k/c/o thyroid disorder."],
 )
 
 PED_HISTORY_PHRASES = (
@@ -153,13 +167,15 @@ def build_clean_pack(
     pack_id: str,
     rng: random.Random,
     include_prescription: bool | None = None,
+    policy_uin: str = POLICY_UIN,
 ) -> PackContent:
-    """Build a clean synthetic claim pack consistent with SAMPLE-HEALTH-001."""
+    """Build a clean synthetic claim pack consistent with the given sample policy."""
     patient = rng.choice(PATIENTS)
     doctor = rng.choice(DOCTORS)
     diagnosis = rng.choice(CLEAN_DIAGNOSES)
     onset = rng.choice(CLEAN_ONSETS)
-    history = list(rng.choice(CLEAN_HISTORY_SETS))
+    sex = "female" if patient in FEMALE_PATIENTS else "male"
+    history = [line.format(sex=sex) for line in rng.choice(CLEAN_HISTORY_SETS)]
 
     # Admission >= 60 days after policy start and <= Dec 2026 so clean onset is post-start
     # and a 3-year planted onset always precedes policy start (01/04/2024).
@@ -168,6 +184,9 @@ def build_clean_pack(
     discharge = admit + timedelta(days=room_days)
     room_rent = rng.choice(CLEAN_ROOM_RENTS)
 
+    lo, hi = DECLARED_HTN_WINDOW
+    if policy_uin == DECLARED_HTN_POLICY_UIN and lo <= admit < hi:
+        history = [DECLARED_HTN_LINE, *(line for line in history if "HTN" not in line)]
     admit_s = format_date(admit)
     discharge_s = format_date(discharge)
 
@@ -231,7 +250,7 @@ def build_clean_pack(
 
     for page in pages:
         assert set(page.fields) == set(FIELDS[page.kind])
-    return PackContent(pack_id=pack_id, pages=pages)
+    return PackContent(pack_id=pack_id, pages=pages, policy_uin=policy_uin)
 
 
 def plant_ped_phrase(pack: PackContent, rng: random.Random) -> PlantedIssue:
