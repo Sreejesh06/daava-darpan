@@ -30,10 +30,13 @@ _NOT_READ = frozenset(
 _TAG_RE = re.compile(r"<\s*[a-z][a-z _-]*>", re.IGNORECASE)
 _ABSTAIN_RE = re.compile(
     r"\b(?:can'?t|cannot|can not|could not|couldn'?t) (?:read|see|make out)"
-    r"|\btoo (?:blurred|blurry|faded|dark)\b|\bnot (?:legible|clear|readable)\b"
+    r"|\btoo (?:blurred|blurry|faded|dark)\b|\bnot (?:legible|readable)\b"
+    r"|\b(?:writing|handwriting|text|image|photo|page|print)\b[^.]{0,20}\b(?:not clear|unclear)\b"
     r"|\bunable to (?:read|see|determine|make out)\b|\bi (?:don'?t|do not) know\b",
     re.IGNORECASE,
 )
+# "Not clear" is ordinary clinical wording ("etiology not clear"), so only short fields drop it.
+_SHORT_ABSTAIN_RE = re.compile(r"\b(?:not clear|unclear)\b", re.IGNORECASE)
 # Dates, amounts and yes/no answers are short; a long sentence there is the model explaining.
 _MAX_SHORT_WORDS = 12
 _HISTORY = "history"
@@ -87,6 +90,8 @@ def _is_readable(raw: str | None, short: bool = False) -> bool:
     if not cleaned or cleaned.casefold() in _NOT_READ:
         return False
     if _TAG_RE.search(cleaned) or _ABSTAIN_RE.search(cleaned):
+        return False
+    if short and _SHORT_ABSTAIN_RE.search(cleaned):
         return False
     return not (short and len(cleaned.split()) > _MAX_SHORT_WORDS)
 

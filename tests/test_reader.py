@@ -21,7 +21,7 @@ from daava_darpan.reader import (
     RecordingStore,
     ReplayBackend,
 )
-from daava_darpan.reader.gate import _gate_field
+from daava_darpan.reader.gate import _gate_field, _is_readable
 from daava_darpan.reader.prompts import LABELS, prompts_for
 from daava_darpan.schema import FIELDS, DocKind, Status
 
@@ -672,3 +672,11 @@ def test_bill_items_with_model_chosen_keys(tmp_path: Path) -> None:
         ("Room Charges", "5000", Status.ACCEPT),
         ("Surgery", "2500", Status.ACCEPT),
     ]
+
+
+@pytest.mark.parametrize(
+    "line", ["H/o fall, details not clear", "Etiology unclear, under evaluation"]
+)
+def test_clinical_not_clear_wording_is_kept_in_history(line: str) -> None:
+    assert _is_readable(line)
+    assert not _is_readable("not clear", short=True)
