@@ -383,10 +383,13 @@ def test_bill_lines_paired_by_amount_then_description(tmp_path: Path) -> None:
         [("Investigations", "1500"), ("Ward rent", "8400"), ("Doctor Fee", "300")],
     )
     page = reader.read(_make_image(tmp_path), DocKind.BILL, "p1")
+    # "Ward rent" is too unlike "Room Charges" to pair on amount; "Investigations" pairs with
+    # "Lab Tests" on amount, but different descriptions never make an amount ACCEPT.
     assert [(x.description, x.amount.reads, x.amount.status) for x in page.bill_lines] == [
-        ("Room Charges", ("8400", "8400"), Status.ACCEPT),
+        ("Room Charges", ("8400", None), Status.REVIEW),
         ("Doctor Fees", ("3000", "300"), Status.REVIEW),
-        ("Lab Tests", ("1500", "1500"), Status.ACCEPT),
+        ("Lab Tests", ("1500", "1500"), Status.REVIEW),
+        ("Ward rent", (None, "8400"), Status.REVIEW),
     ]
 
 
