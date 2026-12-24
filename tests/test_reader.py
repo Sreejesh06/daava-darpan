@@ -359,7 +359,38 @@ def test_yes_no_fields_use_shared_normaliser(
         assert gated.reads == (raw_a, raw_b)
 
 
-def test_bill_lines_paired_by_position_and_unparseable_fallback(tmp_path: Path) -> None:
+def _bill_reader(a_lines: list[tuple[str, str]], b_lines: list[tuple[str, str]]) -> GatedReader:
+    read_a = json.dumps({"bill_lines": [{"description": d, "amount": amt} for d, amt in a_lines]})
+    read_b = "".join(f"item: {d} | {amt}\n" for d, amt in b_lines)
+    return GatedReader(FakeBackend({"bill.json.v3": read_a, "bill.lines.v3": read_b}))
+
+
+def test_bill_lines_paired_when_one_read_skips_a_line(tmp_path: Path) -> None:
+    a_lines = [("Registration", "500"), ("Room Charges", "8,400"), ("Pharmacy", "1,200.50")]
+    reader = _bill_reader(a_lines, a_lines[1:])
+    page = reader.read(_make_image(tmp_path), DocKind.BILL, "p1")
+    assert [(x.description, x.amount.text, x.amount.status) for x in page.bill_lines] == [
+        ("Registration", "500", Status.REVIEW),
+        ("Room Charges", "8400", Status.ACCEPT),
+        ("Pharmacy", "1200.50", Status.ACCEPT),
+    ]
+    assert page.bill_lines[0].amount.reads == ("500", None)
+
+
+def test_bill_lines_paired_by_amount_then_description(tmp_path: Path) -> None:
+    reader = _bill_reader(
+        [("Room Charges", "8400"), ("Doctor Fees", "3000"), ("Lab Tests", "1500")],
+        [("Investigations", "1500"), ("Ward rent", "8400"), ("Doctor Fee", "300")],
+    )
+    page = reader.read(_make_image(tmp_path), DocKind.BILL, "p1")
+    assert [(x.description, x.amount.reads, x.amount.status) for x in page.bill_lines] == [
+        ("Room Charges", ("8400", "8400"), Status.ACCEPT),
+        ("Doctor Fees", ("3000", "300"), Status.REVIEW),
+        ("Lab Tests", ("1500", "1500"), Status.ACCEPT),
+    ]
+
+
+def test_bill_lines_paired_by_content_and_unparseable_fallback(tmp_path: Path) -> None:
     image = _make_image(tmp_path)
 
     # Swapped amounts between lines must not match across positions.

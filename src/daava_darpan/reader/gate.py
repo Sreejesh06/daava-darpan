@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
-from itertools import zip_longest
+from difflib import SequenceMatcher
 from pathlib import Path
 
 from ..normalize import YESNO_FIELDS, normalize_amount, normalize_date, normalize_yesno
@@ -264,6 +264,55 @@ def _single_read_amount(
     return Value(text=text, status=Status.REVIEW, page_id=page_id, reads=reads)
 
 
+_PAIR_RATIO = 0.6
+
+
+def _desc_key(desc: str) -> str:
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", desc.casefold()).split())
+
+
+def _amount_key(raw_amt: str | None) -> str | None:
+    return normalize_amount(raw_amt) if _is_readable(raw_amt, short=True) else None
+
+
+def _pair_bill_lines(
+    a_items: list[tuple[str, str | None]],
+    b_items: list[tuple[str, str]],
+) -> list[int | None]:
+    """For each read A line, the index of its read B line, matched by content not position.
+
+    Passes: same amount and similar description, then similar description, then same amount.
+    Description comes before amount alone so two lines whose amounts the reads swap stay apart.
+    """
+    a_keys = [(_desc_key(d), _amount_key(amt)) for d, amt in a_items]
+    b_keys = [(_desc_key(d), _amount_key(amt)) for d, amt in b_items]
+
+    def ratio(i: int, j: int) -> float:
+        desc_a, desc_b = a_keys[i][0], b_keys[j][0]
+        return SequenceMatcher(None, desc_a, desc_b).ratio() if desc_a and desc_b else 0.0
+
+    def same_amount(i: int, j: int) -> bool:
+        return a_keys[i][1] is not None and a_keys[i][1] == b_keys[j][1]
+
+    passes: tuple[Callable[[int, int], bool], ...] = (
+        lambda i, j: same_amount(i, j) and ratio(i, j) >= _PAIR_RATIO,
+        lambda i, j: ratio(i, j) >= _PAIR_RATIO,
+        same_amount,
+    )
+    pairs: list[int | None] = [None] * len(a_items)
+    free = list(range(len(b_items)))
+    for matches in passes:
+        for i in range(len(a_items)):
+            if pairs[i] is not None:
+                continue
+            candidates = [j for j in free if matches(i, j)]
+            if candidates:
+                best = max(candidates, key=lambda j: ratio(i, j))
+                pairs[i] = best
+                free.remove(best)
+    return pairs
+
+
 def _gate_bill_lines(
     a_raw_lines: object,
     b_items: list[tuple[str, str]],
@@ -271,31 +320,31 @@ def _gate_bill_lines(
 ) -> list[BillLine]:
     a_items = _extract_a_bill_lines(a_raw_lines)
     clean_b = [(d, amt) for d, amt in b_items if d or _is_readable(amt, short=True)]
+    pairs = _pair_bill_lines(a_items, clean_b)
 
     gated: list[BillLine] = []
-    for a_entry, b_entry in zip_longest(a_items, clean_b):
-        if a_entry is not None and b_entry is not None:
-            desc_a, raw_a = a_entry
-            desc_b, raw_b = b_entry
-            desc = desc_a or desc_b
-            if not _is_readable(raw_a, short=True) or not _is_readable(raw_b, short=True):
-                amount_value = Value(
-                    text=None,
-                    status=Status.ABSTAIN,
-                    page_id=page_id,
-                    reads=(raw_a, raw_b),
-                )
-            else:
-                assert raw_a is not None and raw_b is not None
-                amount_value = _gate_parsed(normalize_amount, raw_a, raw_b, page_id)
-        elif a_entry is not None:
-            desc, raw_a = a_entry
+    for (desc_a, raw_a), j in zip(a_items, pairs, strict=True):
+        if j is None:
             amount_value = _single_read_amount(raw_a, (raw_a, None), page_id)
+            gated.append(BillLine(description=desc_a, amount=amount_value))
+            continue
+        desc_b, raw_b = clean_b[j]
+        if not _is_readable(raw_a, short=True) or not _is_readable(raw_b, short=True):
+            amount_value = Value(
+                text=None,
+                status=Status.ABSTAIN,
+                page_id=page_id,
+                reads=(raw_a, raw_b),
+            )
         else:
-            assert b_entry is not None
-            desc, raw_b = b_entry
+            assert raw_a is not None
+            amount_value = _gate_parsed(normalize_amount, raw_a, raw_b, page_id)
+        gated.append(BillLine(description=desc_a or desc_b, amount=amount_value))
+    paired_b = set(pairs)
+    for j, (desc_b, raw_b) in enumerate(clean_b):
+        if j not in paired_b:
             amount_value = _single_read_amount(raw_b, (None, raw_b), page_id)
-        gated.append(BillLine(description=desc, amount=amount_value))
+            gated.append(BillLine(description=desc_b, amount=amount_value))
     return gated
 
 
