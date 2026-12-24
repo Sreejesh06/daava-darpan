@@ -139,7 +139,8 @@ def _score_pack(
             stats.n_issues_matched += 1
             stats.per_kind_matched[kind] += 1
 
-    actionable_flags = [f for f in flags if f.group != schema.Group.CANNOT_READ]
+    passive = (schema.Group.CANNOT_READ, schema.Group.INFO)
+    actionable_flags = [f for f in flags if f.group not in passive]
     planted_keys = {(i.kind, i.page_id) for i in truth.issues}
     stats.n_flags = len(actionable_flags)
     stats.n_flags_matched = sum(1 for f in actionable_flags if (f.kind, f.page_id) in planted_keys)
