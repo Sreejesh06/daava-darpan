@@ -250,9 +250,9 @@ def test_normalize_amount_edge_cases(raw: str, expected: str | None) -> None:
         ("05-04-2025", "05/04/2025"),
         ("5/4/2025", "05/04/2025"),
         ("05.04.2025", "05/04/2025"),
-        ("05/06/24", None),
+        ("05/06/24", "05/06/2024"),
         ("31/02/2025", None),
-        ("2025-04-05", None),
+        ("2025-04-05", "05/04/2025"),
     ],
 )
 def test_normalize_date_edge_cases(raw: str, expected: str | None) -> None:
@@ -260,10 +260,10 @@ def test_normalize_date_edge_cases(raw: str, expected: str | None) -> None:
 
 
 def test_unparseable_date_and_amount_never_accepted(tmp_path: Path) -> None:
-    short_year = _gate_field("admission_date", " 05/06/24 ", "05/06/24", "p1")
-    assert short_year.status is Status.REVIEW
-    assert short_year.text == "05/06/24"
-    assert short_year.reads == (" 05/06/24 ", "05/06/24")
+    bad_date = _gate_field("admission_date", " 05/13/2025 ", "05/13/2025", "p1")
+    assert bad_date.status is Status.REVIEW
+    assert bad_date.text == "05/13/2025"
+    assert bad_date.reads == (" 05/13/2025 ", "05/13/2025")
 
     bad_total = _gate_field("total", " 12.345 ", "12.345", "p1")
     assert bad_total.status is Status.REVIEW

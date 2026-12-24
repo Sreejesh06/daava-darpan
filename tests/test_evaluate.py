@@ -73,9 +73,9 @@ def test_normalise_dates_amounts_yes_no_and_text() -> None:
     for raw in ("05/04/2024", "5-4-2024", "05.04.2024"):
         assert ev.normalise(raw) == "05/04/2024"
     assert ev.normalise("05/04/2024") != ev.normalise("04/05/2024")
-    # Two-digit years are never expanded.
-    assert ev.normalise("5/4/24") == "5/4/24"
-    assert ev.normalise("5/4/24") != "05/04/2024"
+    # Two-digit years are read as 20YY.
+    assert ev.normalise("5/4/24") == "05/04/2024"
+    assert ev.normalise("2024-04-05") == "05/04/2024"
 
     for raw in (
         "45000",
