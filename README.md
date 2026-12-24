@@ -91,8 +91,22 @@ bootstrap that resamples whole packs for the rest.
 
 - English and code-mixed pages only.
 - All pages are synthetic; accuracy on real hospital paper is not measured.
-- The policy's sum insured is assumed unchanged since inception.
-- Flags point at what to ask about; they are not legal or medical advice.
+- The policy's sum insured is assumed unchanged since inception; increases and ported
+  sum-insured limits are not modelled.
+- When the admission date cannot be read, cover length is taken as at least the time from first
+  inception to the current policy's start date.
+- The look-back window that makes an illness pre-existing is not modelled; anything that began
+  before cover start counts.
+- An illness the rules do not know, listed after a known one ("K/C/O HTN, gout"), is not
+  checked against the declared conditions.
+- Policy files list declared conditions by short name (htn, diabetes, asthma, hypothyroidism,
+  copd, ckd, cad, epilepsy) or a common alias; an unknown name is rejected.
+- Flags point at what to ask about; they are not legal or medical advice. They only ask for
+  records to be accurate, never for true history to be removed.
+
+Held-out wording, which no rule is tuned on, is generated with
+`uv run python -m daava_darpan.synth --out data/packs_heldout --heldout` and reported as a
+separate condition.
 
 ## Data
 
