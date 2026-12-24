@@ -62,6 +62,11 @@ class RecordingBackend:
 QUANTS = ("nf4", "int8", "fp16")
 
 
+def device_map(quant: str, cuda: bool) -> dict[str, int] | str:
+    """Pin quantised weights to GPU 0; "auto" would split them over both GPUs for no gain."""
+    return {"": 0} if cuda and quant != "fp16" else "auto"
+
+
 class PatramBackend:
     """Live Hugging Face Transformers backend for Patram 1.5 image-to-text inference."""
 
@@ -72,6 +77,7 @@ class PatramBackend:
     ) -> None:
         if quant not in QUANTS:
             raise ValueError(f"quant must be one of {QUANTS}, got {quant!r}")
+        start = time.perf_counter()
         # Lazy import so replay and tests run without GPU/ML dependencies installed.
         import torch
         from transformers import (
@@ -84,7 +90,7 @@ class PatramBackend:
         self._processor = AutoProcessor.from_pretrained(model_id, trust_remote_code=True)
         model_kwargs: dict[str, object] = {
             "trust_remote_code": True,
-            "device_map": "auto",
+            "device_map": device_map(quant, torch.cuda.is_available()),
             "torch_dtype": torch.float16,
         }
         if quant == "nf4":
@@ -96,6 +102,8 @@ class PatramBackend:
         elif quant == "int8":
             model_kwargs["quantization_config"] = BitsAndBytesConfig(load_in_8bit=True)
         self._model = AutoModelForImageTextToText.from_pretrained(model_id, **model_kwargs)
+        # From constructor entry (library imports included) until the model can generate.
+        self.load_seconds = round(time.perf_counter() - start, 1)
 
     def generate(self, image: Path, prompt_id: str, prompt: str) -> str:
         """Run greedy decoding on the page image and return only the newly generated text."""
