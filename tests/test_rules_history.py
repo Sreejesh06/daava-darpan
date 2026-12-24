@@ -3,19 +3,16 @@
 from __future__ import annotations
 
 from datetime import date
-from pathlib import Path
 
 import pytest
 
-from daava_darpan.policy import load_policy
+from daava_darpan.policy import POLICY_DIR, load_policy
 from daava_darpan.rules.dates import add_months, check_date_mismatch, months_between
 from daava_darpan.rules.history import check_onset_before_policy, check_ped_phrase, onset_start
 from daava_darpan.rules.unreadable import check_unreadable
 from daava_darpan.schema import DocKind, Flag, FlagKind, Group, PageReading, Policy, Status, Value
 
-SAMPLE_POLICY_PATH = (
-    Path(__file__).resolve().parents[1] / "data" / "policies" / "SAMPLE-HEALTH-001.yaml"
-)
+SAMPLE_POLICY_PATH = POLICY_DIR / "SAMPLE-HEALTH-001.yaml"
 NEVER_REMOVE = "Never ask for true history to be removed."
 BANNED = ("recent", "typo", "correct it")
 

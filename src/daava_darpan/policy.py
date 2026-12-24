@@ -9,7 +9,8 @@ import yaml
 
 from .schema import Clause, Policy
 
-POLICY_DIR = Path(__file__).resolve().parents[2] / "data" / "policies"
+# Shipped inside the package so a plain `pip install` finds them.
+POLICY_DIR = Path(__file__).resolve().parent / "policies"
 TOPICS = ("ped", "room_rent", "investigation_only")
 
 

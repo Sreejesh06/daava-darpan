@@ -366,3 +366,10 @@ def test_printed_date_styles_normalise_back_to_truth() -> None:
 
     for style in DATE_STYLES:
         assert normalize_date(date(2025, 3, 9).strftime(style)) == "09/03/2025", style
+
+
+def test_policies_ship_inside_the_package() -> None:
+    from importlib.resources import files
+
+    for uin in ("SAMPLE-HEALTH-001", "SAMPLE-HEALTH-002", "SAMPLE-HEALTH-003"):
+        assert files("daava_darpan").joinpath(f"policies/{uin}.yaml").is_file()

@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from daava_darpan.pipeline import check_pack
-from daava_darpan.policy import load_policy
+from daava_darpan.policy import POLICY_DIR, load_policy
 from daava_darpan.rules import ALL_RULES
 from daava_darpan.rules.bill import (
     check_bill_total,
@@ -30,9 +28,7 @@ from daava_darpan.schema import (
     Value,
 )
 
-SAMPLE_POLICY_PATH = (
-    Path(__file__).resolve().parents[1] / "data" / "policies" / "SAMPLE-HEALTH-001.yaml"
-)
+SAMPLE_POLICY_PATH = POLICY_DIR / "SAMPLE-HEALTH-001.yaml"
 
 
 def _policy(

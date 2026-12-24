@@ -20,11 +20,11 @@ src/daava_darpan/
   rules/        deterministic checks that turn readings into flags
   synth/        synthetic claim packs with planted issues and ground truth
   policy.py     policy schedule and clause loader
+  policies/     one YAML per policy UIN, shipped with the package
   pipeline.py   pack in, flags out
   normalize.py  dates and rupee amounts, shared by the reader and the evaluator
   evaluate.py   scores a run against ground truth, with bootstrap confidence intervals
   speed.py      latency, pages per minute and cost per 1000 pages from recorded timings
-data/policies/  one YAML per policy UIN
 notebooks/      the live GPU run
 ```
 
