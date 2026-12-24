@@ -21,6 +21,7 @@ from daava_darpan.schema import (
     BillLine,
     DocKind,
     FlagKind,
+    Group,
     PageReading,
     Status,
     Value,
@@ -34,7 +35,10 @@ from daava_darpan.synth.content import (
     MORATORIUM_POLICY_UIN,
     PLANTABLE_KINDS,
     POLICY_START,
+    POLICY_UIN,
     POLICY_UINS,
+    STANDARD,
+    Wording,
     build_clean_pack,
     format_inr,
     parse_date,
@@ -48,6 +52,7 @@ from daava_darpan.synth.content import (
     plant_room_rent_over_limit,
 )
 from daava_darpan.synth.degrade import simulate_photo
+from daava_darpan.synth.heldout import HELDOUT
 from daava_darpan.synth.render import PAGE_HEIGHT, PAGE_WIDTH, render_page
 
 DATE_RE = re.compile(r"^\d{2}/\d{2}/\d{4}$")
@@ -103,11 +108,13 @@ def test_issue_mutators_and_composition() -> None:
     assert issue.field == "history_lines"
     assert len(pack.page_of(DocKind.DISCHARGE_SUMMARY).history_lines) == before + 1  # type: ignore[union-attr]
 
-    pack = build_clean_pack("p_onset", rng)
+    pack = build_clean_pack("p_onset", rng, include_prescription=False)
     issue = plant_onset_before_policy(pack, rng)
     assert issue.kind is FlagKind.ONSET_BEFORE_POLICY
     assert issue.field == "onset"
-    assert pack.page_of(DocKind.DISCHARGE_SUMMARY).fields["onset"] == "3 years"  # type: ignore[union-attr]
+    summary_fields = pack.page_of(DocKind.DISCHARGE_SUMMARY).fields  # type: ignore[union-attr]
+    assert summary_fields["onset"] in STANDARD.old_onsets
+    assert summary_fields["diagnosis"] in STANDARD.chronic_diagnoses  # never an acute illness
 
     # Date mismatch on bill when no prescription is present.
     pack_no_rx = build_clean_pack("p_date_bill", rng, include_prescription=False)
@@ -118,12 +125,13 @@ def test_issue_mutators_and_composition() -> None:
     new_admit = parse_date(pack_no_rx.page_of(DocKind.BILL).fields["admission_date"])  # type: ignore[union-attr]
     assert abs((new_admit - orig_admit).days) == 1
 
-    # Date mismatch prescription branch produces a date before policy start.
+    # The older-prescription branch of an onset plant dates it before policy start.
     saw_rx_mismatch = False
     for seed in range(30):
         p = build_clean_pack("p_date_rx", random.Random(seed), include_prescription=True)
-        iss = plant_date_mismatch(p, random.Random(seed))
+        iss = plant_onset_before_policy(p, random.Random(seed))
         if iss.field == "prescription_date":
+            assert iss.kind is FlagKind.ONSET_BEFORE_POLICY
             rx_date = parse_date(p.page_of(DocKind.PRESCRIPTION).fields["prescription_date"])  # type: ignore[union-attr]
             assert rx_date < POLICY_START
             saw_rx_mismatch = True
@@ -334,9 +342,9 @@ def test_extra_policies_match_the_generator() -> None:
 
 
 @pytest.mark.parametrize("uin", POLICY_UINS)
-def test_clean_packs_raise_no_flag_under_every_policy(uin: str) -> None:
+def test_clean_packs_raise_no_actionable_flag_under_every_policy(uin: str) -> None:
     policy = policy_for(uin)
-    saw_htn_line = False
+    saw_htn_line = saw_info = False
     for seed in range(40):
         pack = build_clean_pack("p", random.Random(seed), policy_uin=uin)
         assert pack.policy_uin == uin
@@ -344,8 +352,68 @@ def test_clean_packs_raise_no_flag_under_every_policy(uin: str) -> None:
         saw_htn_line |= any(line.startswith("K/C/O HTN") for line in lines)
         assert sum("HTN" in line for line in lines) <= 1  # never "K/C/O HTN" and "N/K/C/O HTN"
         flags = check_pack(_perfect_readings(pack), policy)
-        assert flags == [], (seed, lines, flags)
+        assert all(f.group is Group.INFO for f in flags), (seed, lines, flags)
+        saw_info |= bool(flags)
     assert saw_htn_line is (uin == DECLARED_HTN_POLICY_UIN)
+    # Past 60 months of cover a long-standing condition is shown as information only.
+    assert saw_info is (uin == MORATORIUM_POLICY_UIN)
+
+
+def test_ped_plant_follows_the_policy_cover() -> None:
+    lo, hi = DECLARED_HTN_WINDOW
+    seen: set[str] = set()
+    for seed in range(40):
+        pack = build_clean_pack("p", random.Random(seed), policy_uin=DECLARED_HTN_POLICY_UIN)
+        admit = parse_date(pack.pages[0].fields["admission_date"])
+        issue = plant_ped_phrase(pack, random.Random(seed))
+        seen.add(pack.policy_uin)
+        # Undeclared past the wait under 003; moved to 001 where 003 would only inform.
+        assert pack.policy_uin == (DECLARED_HTN_POLICY_UIN if lo <= admit < hi else POLICY_UIN)
+        if pack.policy_uin == DECLARED_HTN_POLICY_UIN:
+            assert pack.pages[0].history_lines[-1] in STANDARD.ped_phrases  # never hypertension
+        flags = check_pack(_perfect_readings(pack), policy_for(pack.policy_uin))
+        actionable = [(f.kind, f.page_id) for f in flags if f.group is not Group.INFO]
+        assert (issue.kind, issue.page_id) in actionable, (seed, flags)
+    assert seen == {POLICY_UIN, DECLARED_HTN_POLICY_UIN}
+
+
+def _heldout_strings() -> set[str]:
+    sets = [s for lines in HELDOUT.clean_history_sets for s in lines]
+    return {
+        *sets,
+        *HELDOUT.clean_onsets,
+        *HELDOUT.ped_phrases,
+        *HELDOUT.htn_phrases,
+        HELDOUT.declared_htn_line,
+        *HELDOUT.chronic_diagnoses,
+        *HELDOUT.old_onsets,
+    }
+
+
+def test_heldout_wording_is_used_by_no_rule_test_and_none_of_the_standard_set() -> None:
+    assert isinstance(HELDOUT, Wording)
+    tests_dir = Path(__file__).parent
+    rule_tests = " ".join(p.read_text(encoding="utf-8") for p in tests_dir.glob("test_rules*.py"))
+    standard = {
+        *(s for lines in STANDARD.clean_history_sets for s in lines),
+        *STANDARD.ped_phrases,
+        *STANDARD.htn_phrases,
+        *STANDARD.chronic_diagnoses,
+        *STANDARD.old_onsets,
+        *STANDARD.clean_onsets,
+    }
+    for text in _heldout_strings():
+        assert text not in rule_tests, text
+        assert text not in standard, text
+
+
+def test_generate_heldout_writes_only_heldout_history(tmp_path: Path) -> None:
+    truths = generate(tmp_path, n=24, seed=3, heldout=True)
+    allowed = _heldout_strings()
+    lines = {h for t in truths for hs in t.history_lines.values() for h in hs}
+    assert lines and lines <= allowed
+    onsets = {t.pages["p1_discharge_summary"]["onset"] for t in truths}
+    assert onsets <= allowed
 
 
 def test_generated_packs_use_every_policy_and_clean_history_lines(tmp_path: Path) -> None:

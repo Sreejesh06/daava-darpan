@@ -24,9 +24,20 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Also write simulated_photo packs with degraded copies of each page.",
     )
+    parser.add_argument(
+        "--heldout",
+        action="store_true",
+        help="Phrase history, onsets and diagnoses with the held-out wording set.",
+    )
     args = parser.parse_args(argv)
 
-    truths = generate(args.out, n=args.n, seed=args.seed, simulated_photo=args.simulated_photo)
+    truths = generate(
+        args.out,
+        n=args.n,
+        seed=args.seed,
+        simulated_photo=args.simulated_photo,
+        heldout=args.heldout,
+    )
     total_pages = sum(len(t.pages) for t in truths)
     counts = Counter(issue.kind for t in truths for issue in t.issues)
     per_kind = ", ".join(f"{k.value}={counts[k]}" for k in PLANTABLE_KINDS)
