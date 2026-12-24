@@ -57,6 +57,8 @@ class Value:
 class BillLine:
     description: str
     amount: Value
+    # ACCEPT only when both reads give the same description; rules act on ACCEPT only.
+    description_status: Status = Status.ACCEPT
 
 
 @dataclass
