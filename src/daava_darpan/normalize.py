@@ -14,7 +14,8 @@ _MON_D_Y_RE = re.compile(
     r"^([a-z]+)\.?\s*(\d{1,2})(?:st|nd|rd|th)?\s*,?\s*(\d{4}|\d{2})$", re.IGNORECASE
 )
 _TIME_RE = re.compile(
-    r"[\s,]+(?:at\s+)?\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]\.?\s*m\.?)?$", re.IGNORECASE
+    r"(?:[\s,]+(?:at\s+)?|T)\d{1,2}[:.]\d{2}(?:[:.]\d{2})?\s*(?:[ap]\.?\s*m\.?|hrs?\.?)?$",
+    re.IGNORECASE,
 )
 _MONTHS = (
     "january", "february", "march", "april", "may", "june", "july", "august", "september",
@@ -27,11 +28,16 @@ _CURRENCY_SUFFIX_RE = re.compile(
 _AMOUNT_DIGITS_RE = re.compile(r"^(\d+)(?:\.(\d{1,2}))?$")
 
 YESNO_FIELDS = frozenset({"hospital_stamp", "doctor_signature"})
+# Answers that say the model does not know; these must never become a certain "no".
+_HEDGES = (
+    "not sure", "unsure", "not applicable", "not visible", "not seen", "can t say", "cant say",
+    "cannot say",
+)  # fmt: skip
 _NO_PHRASES = (
     "not signed", "unsigned", "not stamped", "no stamp", "without stamp", "no signature",
-    "without signature", "not present",
+    "without signature", "not present", "no seal", "without seal",
 )  # fmt: skip
-_NO_WORDS = frozenset({"no", "n", "not", "absent", "missing", "false"})
+_NO_WORDS = frozenset({"no", "n", "absent", "missing", "false"})
 _YES_WORDS = frozenset({"yes", "y", "present", "true", "available", "signed", "stamped"})
 
 
@@ -60,15 +66,17 @@ def _dmy(raw: str) -> tuple[int, int | None, int] | None:
 def normalize_date(raw: str) -> str | None:
     """Normalise a written date to DD/MM/YYYY, or None if unparseable or not a real date.
 
-    Accepts day-first numeric dates with /, - or . (2-digit years are 20YY), ISO YYYY-MM-DD,
-    month names ("12th March 2025", "12-Mar-2025", "Mar 12, 2025") and a trailing time.
+    Accepts day-first numeric dates with /, - or ., ISO YYYY-MM-DD, month names ("12th March
+    2025", "12-Mar-2025", "Mar 12, 2025") and a trailing time ("10.30 AM", "14:30 hrs", "T10:30").
+    A 2-digit year up to next year's is 20YY; a later one is 19YY.
     """
-    parts = _dmy(_TIME_RE.sub("", raw.strip()))
+    cleaned = raw.strip()
+    parts = _dmy(cleaned) or _dmy(_TIME_RE.sub("", cleaned))
     if parts is None or parts[1] is None:
         return None
     day, month, year = parts
     if year < 100:
-        year += 2000
+        year += 1900 if year > date.today().year % 100 + 1 else 2000
     try:
         date(year, month, day)
     except ValueError:
@@ -100,8 +108,14 @@ def normalize_yesno(raw: str) -> str | None:
     if not words:
         return None
     padded = f" {' '.join(words)} "
-    if any(f" {phrase} " in padded for phrase in _NO_PHRASES) or words[0] in _NO_WORDS:
+    if any(f" {phrase} " in padded for phrase in _HEDGES):
+        return None
+    if any(f" {phrase} " in padded for phrase in _NO_PHRASES):
         return "no"
-    if words[0] in _YES_WORDS:
-        return "yes"
+    # The last answer word wins: "Stamp: no", "Hospital stamp present", "Signed? Yes".
+    for i in range(len(words) - 1, -1, -1):
+        if words[i] in _NO_WORDS:
+            return "no"
+        if words[i] in _YES_WORDS:
+            return "no" if i and words[i - 1] == "not" else "yes"
     return None
