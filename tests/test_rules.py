@@ -758,7 +758,12 @@ def test_unreadable_flags_abstain_everywhere_and_review_on_dependent_fields() ->
     }
 
     # Distinguish "could not read" (ABSTAIN) from "two readings disagree, check by eye" (REVIEW).
-    for abstain_key in (("s1", "patient_name"), ("s1", "history_lines"), ("b1", "bill_lines")):
+    history_reasons = sorted(f.reason.lower() for f in flags if f.field == "history_lines")
+    assert len(history_reasons) == 2
+    assert history_reasons[0].startswith("could not read")
+    assert history_reasons[1].startswith("two readings disagree")
+
+    for abstain_key in (("s1", "patient_name"), ("b1", "bill_lines")):
         reason = by_key[abstain_key].reason.lower()
         assert "could not read" in reason
         assert "disagree" not in reason
@@ -843,3 +848,57 @@ def test_uncertain_bill_amount_is_shown_to_the_user() -> None:
     )
     [flag] = check_unreadable([page], _policy())
     assert flag.group is Group.CANNOT_READ and flag.field == "bill_lines"
+
+
+# --- only values both reads agree on drive actionable flags ---
+
+
+def _review(text: str, page_id: str) -> Value:
+    return Value(text, Status.REVIEW, page_id, (text, "x"))
+
+
+def test_disagreeing_bill_admission_date_only_asks_for_a_check() -> None:
+    summary = PageReading(
+        page_id="s1",
+        kind=DocKind.DISCHARGE_SUMMARY,
+        fields={"admission_date": _val("10/06/2024", "s1")},
+    )
+    bill = PageReading(
+        page_id="b1",
+        kind=DocKind.BILL,
+        fields={"admission_date": _review("11/06/2024", "b1")},
+    )
+    flags = check_pack([summary, bill], _policy())
+    assert [f.kind for f in flags] == [FlagKind.UNREADABLE]
+    assert (flags[0].page_id, flags[0].field) == ("b1", "admission_date")
+
+
+def test_review_values_never_drive_actionable_flags() -> None:
+    summary = PageReading(
+        page_id="s1",
+        kind=DocKind.DISCHARGE_SUMMARY,
+        fields={
+            "admission_date": _review("15/06/2024", "s1"),
+            "discharge_date": _review("12/06/2024", "s1"),
+            "onset": _review("3 years", "s1"),
+            "hospital_stamp": _review("no", "s1"),
+            "doctor_signature": _review("no", "s1"),
+        },
+        history_lines=[_review("K/C/O HTN", "s1")],
+    )
+    bill = PageReading(
+        page_id="b1",
+        kind=DocKind.BILL,
+        fields={"total": _review("9000", "b1"), "room_rent_per_day": _review("9000", "b1")},
+        bill_lines=[BillLine("Pharmacy", _val("3000", "b1"))],
+    )
+    rx = PageReading(
+        page_id="rx1",
+        kind=DocKind.PRESCRIPTION,
+        fields={"prescription_date": _review("01/01/2020", "rx1")},
+    )
+    flags = check_pack([summary, bill, rx], _policy())
+    assert {f.kind for f in flags} == {FlagKind.UNREADABLE}
+    keys = [(f.page_id, f.field) for f in flags]
+    assert len(keys) == len(set(keys))  # one please-check flag per field
+    assert ("s1", "history_lines") in keys

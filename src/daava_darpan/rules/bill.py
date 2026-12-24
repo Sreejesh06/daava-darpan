@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import re
 
-from ..schema import DocKind, Flag, FlagKind, Group, PageReading, Policy, Status
+from ..schema import DocKind, Flag, FlagKind, Group, PageReading, Policy
+from .values import certain
 
 _AMOUNT_RE = re.compile(r"^(\d+)(?:\.(\d{2}))?$")
 
@@ -47,20 +48,14 @@ def check_bill_total(readings: list[PageReading], policy: Policy) -> list[Flag]:
     for page in readings:
         if page.kind is not DocKind.BILL or not page.bill_lines:
             continue
-        total_val = page.fields.get("total")
-        if total_val is None or total_val.status is Status.ABSTAIN or total_val.text is None:
-            continue
-        total = _paise(total_val.text)
+        total = _paise(certain(page.fields.get("total")))
         if total is None:
             continue
 
         amounts: list[int] = []
         valid = True
         for line in page.bill_lines:
-            if line.amount.status is Status.ABSTAIN or line.amount.text is None:
-                valid = False
-                break
-            amount = _paise(line.amount.text)
+            amount = _paise(certain(line.amount))
             if amount is None:
                 valid = False
                 break
@@ -97,10 +92,8 @@ def check_room_rent(readings: list[PageReading], policy: Policy) -> list[Flag]:
     for page in readings:
         if page.kind is not DocKind.BILL:
             continue
-        rent_val = page.fields.get("room_rent_per_day")
-        if rent_val is None or rent_val.status is Status.ABSTAIN or rent_val.text is None:
-            continue
-        rent = _paise(rent_val.text)
+        rent_text = certain(page.fields.get("room_rent_per_day"))
+        rent = _paise(rent_text)
         if rent is None:
             continue
         if rent > limit * 100:
@@ -110,7 +103,7 @@ def check_room_rent(readings: list[PageReading], policy: Policy) -> list[Flag]:
                     group=Group.MISMATCH,
                     page_id=page.page_id,
                     field="room_rent_per_day",
-                    evidence=rent_val.text,
+                    evidence=rent_text,
                     reason=(
                         f"Room rent of {_rupees(rent)} per day exceeds your limit of {limit},"
                         " which can cut other charges too."

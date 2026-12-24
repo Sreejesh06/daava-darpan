@@ -6,7 +6,8 @@ import calendar
 import re
 from datetime import date, datetime
 
-from ..schema import DocKind, Flag, FlagKind, Group, PageReading, Policy, Status, Value
+from ..schema import DocKind, Flag, FlagKind, Group, PageReading, Policy
+from .values import certain
 
 _DATE_RE = re.compile(r"^\d{1,2}/\d{1,2}/\d{4}$")
 
@@ -45,12 +46,6 @@ def cover_start(policy: Policy) -> date | None:
     return parse_date(policy.first_inception_date or policy.start_date)
 
 
-def _readable_text(val: Value | None) -> str | None:
-    if val is None or val.status is Status.ABSTAIN or val.text is None:
-        return None
-    return val.text
-
-
 def check_date_mismatch(readings: list[PageReading], policy: Policy) -> list[Flag]:
     """Flag disagreeing admission/discharge dates, inverted stays, or pre-policy prescriptions."""
     flags: list[Flag] = []
@@ -61,7 +56,7 @@ def check_date_mismatch(readings: list[PageReading], policy: Policy) -> list[Fla
     summary_dates: dict[str, tuple[date, str]] = {}
     for field_name in ("admission_date", "discharge_date"):
         for summary in summaries:
-            raw = _readable_text(summary.fields.get(field_name))
+            raw = certain(summary.fields.get(field_name))
             parsed = parse_date(raw)
             if parsed is not None and raw is not None:
                 summary_dates[field_name] = (parsed, raw)
@@ -71,7 +66,7 @@ def check_date_mismatch(readings: list[PageReading], policy: Policy) -> list[Fla
         for field_name in ("admission_date", "discharge_date"):
             if field_name not in summary_dates:
                 continue
-            raw = _readable_text(bill.fields.get(field_name))
+            raw = certain(bill.fields.get(field_name))
             bill_date = parse_date(raw)
             if bill_date is None or raw is None:
                 continue
@@ -93,8 +88,8 @@ def check_date_mismatch(readings: list[PageReading], policy: Policy) -> list[Fla
                 )
 
     for page in readings:
-        adm_raw = _readable_text(page.fields.get("admission_date"))
-        dis_raw = _readable_text(page.fields.get("discharge_date"))
+        adm_raw = certain(page.fields.get("admission_date"))
+        dis_raw = certain(page.fields.get("discharge_date"))
         adm_date = parse_date(adm_raw)
         dis_date = parse_date(dis_raw)
         if adm_date is not None and dis_date is not None and dis_date < adm_date:
@@ -115,7 +110,7 @@ def check_date_mismatch(readings: list[PageReading], policy: Policy) -> list[Fla
     policy_start = cover_start(policy)
     if policy_start is not None:
         for rx in prescriptions:
-            rx_raw = _readable_text(rx.fields.get("prescription_date"))
+            rx_raw = certain(rx.fields.get("prescription_date"))
             rx_date = parse_date(rx_raw)
             if rx_date is not None and rx_raw is not None and rx_date < policy_start:
                 flags.append(

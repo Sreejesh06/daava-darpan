@@ -83,6 +83,17 @@ def check_unreadable(readings: list[PageReading], policy: Policy) -> list[Flag]:
                         ),
                     )
                 )
+            elif line.status is Status.REVIEW:
+                flags.append(
+                    Flag(
+                        kind=FlagKind.UNREADABLE,
+                        group=Group.CANNOT_READ,
+                        page_id=page.page_id,
+                        field="history_lines",
+                        evidence=line.text or "(two readings disagree)",
+                        reason="Two readings disagree for a past history line; check by eye.",
+                    )
+                )
 
         for bill_line in page.bill_lines:
             if bill_line.amount.status is not Status.ACCEPT:
