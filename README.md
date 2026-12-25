@@ -202,6 +202,24 @@ separate condition. `--clean-share` sets the share of packs with no planted issu
 more clean packs tighten the false-flag interval (0 false flags in 100 clean packs bounds the rate
 at about 3.7%, against 27.8% for 10).
 
+### Real-format set
+
+Ten fictional stays typed onto a discharge card that a TPA publishes for hospitals
+([Standard Discharge Card](https://www.paramounttpa.com/Home/images/Download/Standard_Discharge_Card.pdf)),
+each with a bill in a different layout from the synthetic packs: two pages, a discount and an
+advance taken off, GST. The expected issue for each case is written in
+`src/daava_darpan/synth/forms.py` before any model reads it: a blank signature box under a
+printed name, no stamp, a bill whose discharge date differs, a wrong total, room rent over the
+limit, a tests-only stay, a long-standing condition in the history, and three with nothing to
+ask. The card is not copied into this repository; render its page at 150 dpi and pass it in:
+
+```
+uv run python -m daava_darpan.synth.forms --card card.png --out data/real-format
+```
+
+The packs are meant to be printed and photographed with a phone too, which gives the photo
+condition real paper, light and angle instead of a simulation.
+
 ## Data
 
 Only synthetic documents are used. No real discharge summary, bill, Aadhaar, PAN or bank record
