@@ -33,7 +33,13 @@ _ABSTAIN_RE = re.compile(
     r"\b(?:can'?t|cannot|can not|could not|couldn'?t) (?:read|see|make out)"
     r"|\btoo (?:blurred|blurry|faded|dark)\b|\bnot (?:legible|readable)\b"
     r"|\b(?:writing|handwriting|text|image|photo|page|print)\b[^.]{0,20}\b(?:not clear|unclear)\b"
-    r"|\bunable to (?:read|see|determine|make out)\b|\bi (?:don'?t|do not) know\b",
+    r"|\bunable to (?:read|see|determine|make out)\b|\bi (?:don'?t|do not) know\b"
+    # The model card's own abstention: "The document does not contain the applicant's date of
+    # birth. The field is present but blank." Not "Patient does not smoke".
+    r"|\bdoes not (?:contain|mention|show|state|include)\b"
+    r"|\b(?:is )?not (?:mentioned|stated|given|shown|present|visible|found) (?:in|on) the"
+    r" (?:document|page|image|summary|bill|form)\b"
+    r"|\bfield is (?:present but )?(?:blank|empty)\b",
     re.IGNORECASE,
 )
 # "Not clear" is ordinary clinical wording ("etiology not clear"), so only short fields drop it.
@@ -55,16 +61,24 @@ def _key_map() -> dict[str, str]:
         "date of admission": "admission_date",
         "date of discharge": "discharge_date",
         "final diagnosis": "diagnosis",
+        "primary diagnosis": "diagnosis",
         "onset": "onset",
         "duration": "onset",
+        "duration / onset": "onset",
         "hospital stamp": "hospital_stamp",
         "hospital stamp present": "hospital_stamp",
+        "hospital seal": "hospital_stamp",
+        "hospital seal / stamp": "hospital_stamp",
         "doctor signature": "doctor_signature",
         "doctor signature present": "doctor_signature",
         "total": "total",
         "grand total": "total",
         "net amount": "total",
+        "total amount": "total",
+        "bill amount": "total",
+        "total bill amount": "total",
         "room rent": "room_rent_per_day",
+        "room rent / day": "room_rent_per_day",
         "room days": "room_days",
         HISTORY_LABEL: _HISTORY,
         "history_lines": _HISTORY,
@@ -72,6 +86,9 @@ def _key_map() -> dict[str, str]:
         BILL_ITEMS_LABEL: _ITEMS,
         "bill_lines": _ITEMS,
         "bill items": _ITEMS,
+        "itemized charges": _ITEMS,
+        "itemised charges": _ITEMS,
+        "line items": _ITEMS,
     }
     return keys | {_canon(alias): target for alias, target in aliases.items()}
 
@@ -81,6 +98,10 @@ _KEYS = _key_map()
 
 def _field_for(key: str) -> str | None:
     return _KEYS.get(_canon(key))
+
+
+# Serial-number columns ("S.No", "Sr. No.") carry no field and are not worth reporting.
+_SERIAL_KEYS = frozenset({"sno", "srno", "slno", "serialno", "serialnumber", "no"})
 
 
 def _is_readable(raw: str | None, short: bool = False) -> bool:
@@ -223,7 +244,9 @@ def _gate_field(field_name: str, raw_a: str | None, raw_b: str | None, page_id: 
     if field_name in _AMOUNT_FIELDS:
         return _gate_parsed(normalize_amount, raw_a, raw_b, page_id)
     if field_name in YESNO_FIELDS:
-        return _gate_parsed(normalize_yesno, raw_a, raw_b, page_id)
+        return _gate_parsed(
+            lambda raw: normalize_yesno(raw, field=field_name), raw_a, raw_b, page_id
+        )
     status = Status.ACCEPT if _text_key(raw_a) == _text_key(raw_b) else Status.REVIEW
     return Value(text=raw_a.strip(), status=status, page_id=page_id, reads=(raw_a, raw_b))
 
@@ -269,7 +292,17 @@ def _gate_history(a_lines: list[str], b_lines: list[str], page_id: str) -> list[
 
 
 _DESC_KEYS = ("description", "item", "particulars", "service", "name")
-_AMOUNT_KEYS = ("amount", "amountrs", "charges", "charge", "total", "cost")
+# Canonical keys; "Amount (INR)" is the printed column heading next to "Particulars".
+_AMOUNT_KEYS = (
+    "amount",
+    "amountrs",
+    "amountinr",
+    "amountrupees",
+    "charges",
+    "charge",
+    "total",
+    "cost",
+)
 
 
 def _extract_a_bill_lines(a_raw_lines: object) -> list[tuple[str, str | None]]:
@@ -381,11 +414,18 @@ def _gate_bill_lines(
     return gated
 
 
-def _parse_json_fields(raw: str, expected_fields: tuple[str, ...]) -> _Read:
-    """Parse the JSON read into the same shape as the line read."""
+def _parse_json_fields(
+    raw: str, expected_fields: tuple[str, ...], unmapped: set[str] | None = None
+) -> _Read:
+    """Parse the JSON read into the same shape as the line read.
+
+    Top-level keys that name no field, other than serial numbers, are added to `unmapped`.
+    """
     by_field: dict[str, object] = {}
     for key, value in (_parse_json_read(raw) or {}).items():
         field = _field_for(str(key))
+        if field is None and unmapped is not None and _canon(str(key)) not in _SERIAL_KEYS:
+            unmapped.add(str(key))
         if field is not None and field not in by_field:
             by_field[field] = value
     fields: dict[str, str] = {}
@@ -405,7 +445,8 @@ class GatedReader:
     """Reader that runs two independent prompts per page and gates every extracted value.
 
     `reads="a"` or `"b"` asks only that prompt and gates the read against itself, to measure
-    what the second read adds.
+    what the second read adds. `unmapped_keys` collects the read A keys, over every page read,
+    that map to no field.
     """
 
     def __init__(self, backend: Backend, reads: str = "ab") -> None:
@@ -413,6 +454,7 @@ class GatedReader:
             raise ValueError(f"reads must be one of {', '.join(_READ_CHOICES)}, got {reads!r}")
         self._backend = backend
         self._reads = reads
+        self.unmapped_keys: set[str] = set()
 
     def read(self, image: Path, kind: DocKind, page_id: str) -> PageReading:
         """Read a page image with the chosen prompts and reconcile them into PageReading."""
@@ -421,7 +463,7 @@ class GatedReader:
         parsed: dict[str, _Read] = {}
         if "a" in self._reads:
             raw_a = self._backend.generate(image, prompt_a.prompt_id, prompt_a.text)
-            parsed["a"] = _parse_json_fields(raw_a, expected)
+            parsed["a"] = _parse_json_fields(raw_a, expected, self.unmapped_keys)
         if "b" in self._reads:
             raw_b = self._backend.generate(image, prompt_b.prompt_id, prompt_b.text)
             parsed["b"] = _parse_lines_read(raw_b, expected)

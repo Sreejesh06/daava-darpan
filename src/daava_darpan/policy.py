@@ -12,8 +12,10 @@ from .schema import Clause, Policy
 # Shipped inside the package so a plain `pip install` finds them.
 POLICY_DIR = Path(__file__).resolve().parent / "policies"
 TOPICS = ("ped", "moratorium", "room_rent", "investigation_only")
-# Standard exclusion Excl01(a) caps the pre-existing disease wait at 36 months.
-MAX_PED_WAITING_MONTHS = 36
+# IRDAI (Insurance Products) Regulations 2024, Sch III para 7 caps the wait for disclosed
+# pre-existing diseases at 36 months; standard exclusion Excl01 allows up to 48, which older
+# schedules may still carry.
+MAX_PED_WAITING_MONTHS = 48
 
 # How a family may write a declared condition on the schedule, mapped to the short name the
 # history rules match. A name missing here is rejected rather than silently never matching.

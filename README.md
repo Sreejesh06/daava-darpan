@@ -2,12 +2,15 @@
 
 A second reader for hospital discharge papers, built on BharatGen's Patram 1.5.
 
-On discharge day a family photographs the draft discharge summary, the provisional bill and any
-prescriptions. Daava-Darpan reads the photos and flags what health insurers use to cut or reject a
-claim: history lines that read as a long-standing condition, dates that disagree across pages, a
-missing hospital stamp, room rent above the policy limit, a bill with no treatment on it. Each flag
-cites the page of the family's own policy that makes it matter. A field it cannot read is marked
-"could not read" and never guessed.
+Insurers collect the discharge summary and bill for a claim from the hospital; the family does
+not have to submit them. Before leaving on discharge day, the family can photograph the draft
+discharge summary, the provisional bill and any prescriptions, and check what the hospital is
+about to send. Daava-Darpan reads the photos and flags what can lead an insurer to cut or reject a
+claim: history lines that read as a long-standing condition, dates that disagree across pages,
+room rent above the policy limit, a bill with no treatment on it, and a missing signature or
+stamp on papers that claim checklists require to be signed and stamped. Each flag cites the page
+of the family's own policy that makes it matter. A field it cannot read is marked "could not
+read" and never guessed.
 
 Status: in development. All documents in this repository are synthetic.
 
@@ -23,6 +26,7 @@ src/daava_darpan/
   policies/     one YAML per policy UIN, shipped with the package
   pipeline.py   pack in, flags out
   report.py     one static HTML page per pack: what to ask, whom, and why
+  check.py      photos of one hospital stay in, family report out
   normalize.py  dates and rupee amounts, shared by the reader and the evaluator
   evaluate.py   scores a run against ground truth, with 95% intervals
   speed.py      latency, pages per minute and cost per 1000 pages from recorded timings
@@ -64,7 +68,8 @@ uv run python -m daava_darpan.evaluate --packs packs --recordings recordings/pat
 Replaying recordings made with other prompt versions stops with an error that names both sets of
 prompt ids. Other options: `--reads a|b` (one read), `--policies DIR` (policy YAML directory, every
 pack's policy is loaded before the model), `--label TEXT` (heading in `metrics.md`, for example
-"held-out wording" or, for a run on ground-truth readings, "rules on ground truth (sanity check)").
+"held-out wording"). `--oracle` runs the rules on each pack's answer key instead of model reads:
+the ceiling a perfect reader could reach, to compare with one read (`--reads a`) and two reads.
 
 ### Metrics
 
@@ -85,6 +90,10 @@ Field metrics count the scalar fields in the ground truth:
 - Speed: seconds per model call, pages per minute, model load time on live runs, and cost per
   1000 pages given a GPU price. Only the calls this run served are counted.
 
+`per_field` in `metrics.json` (and a table in `metrics.md`) gives `coverage`, `accepted_accuracy`
+and `system_accuracy` for each scalar field. One read and two reads are not comparable on
+`coverage`; compare them on `wrong_among_accepted` and `issue_recall`.
+
 Intervals are 95%: Wilson score intervals for issue recall and the clean-pack rates, and a
 bootstrap that resamples whole packs for the rest.
 
@@ -99,12 +108,36 @@ One self-contained page with no scripts, readable on a phone. Flags are grouped 
 has to act: ask the hospital before leaving, check before filing, look at the paper yourself, and
 for information. Each card shows the reason, the text it came from, the page, and the policy clause.
 
+### Check your own papers
+
+`check` reads photos of one hospital stay and writes the family report, with no pack.json needed.
+
+```bash
+# Read with Patram on a GPU and save what it read (pip install ".[live]")
+python -m daava_darpan.check --live --quant nf4 \
+  --photos summary.jpg bill.jpg prescription.jpg --kinds summary,bill,prescription \
+  --policy SAMPLE-HEALTH-001 --recordings recordings/family.jsonl --out report.html
+
+# Replay the same photos later, no GPU: drop --live and --quant
+```
+
+- `--photos`: page images, in order; they become p1, p2 ... and the report says "Bill, page 2".
+- `--kinds`: one per photo: `discharge_summary` (or `summary`), `bill`, `prescription`.
+- `--policy`: a shipped policy id or the path to a policy YAML.
+- `--recordings`: with `--live`, raw outputs are added here; without it, pages are replayed from
+  it. Recordings match photos by their exact bytes, so a re-saved photo must be read again.
+
 ### Limits
 
 - English and code-mixed pages only.
 - All pages are synthetic; accuracy on real hospital paper is not measured.
 - The policy's sum insured is assumed unchanged since inception; increases and ported
-  sum-insured limits are not modelled.
+  sum-insured limits are not modelled. The 60-month moratorium protects only the sum insured
+  of the first policy.
+- Policy files may set a pre-existing disease wait of up to 48 months, as older schedules can
+  carry; newer ones cap it at 36.
+- Specified-disease waits (standard exclusion Excl02) and the 30-day initial wait (Excl03) are
+  not checked.
 - When the admission date cannot be read, cover length is taken as at least the time from first
   inception to the current policy's start date.
 - The look-back window that makes an illness pre-existing is not modelled; anything that began
@@ -118,7 +151,9 @@ for information. Each card shows the reason, the text it came from, the page, an
 
 Held-out wording, which no rule is tuned on, is generated with
 `uv run python -m daava_darpan.synth --out data/packs_heldout --heldout` and reported as a
-separate condition.
+separate condition. `--clean-share` sets the share of packs with no planted issue (default 1/3);
+more clean packs tighten the false-flag interval (0 false flags in 100 clean packs bounds the rate
+at about 3.7%, against 27.8% for 10).
 
 ## Data
 

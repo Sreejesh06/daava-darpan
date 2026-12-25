@@ -480,13 +480,15 @@ def test_room_rent_over_limit_positive_negative_and_none_limit() -> None:
     flags = check_room_rent([over], _policy(room_limit=5000))
     assert len(flags) == 1
     assert flags[0].kind is FlagKind.ROOM_RENT_OVER_LIMIT
-    assert flags[0].group is Group.ASK_HOSPITAL  # the billing desk can split the charges
+    assert flags[0].group is Group.ASK_HOSPITAL  # the billing desk can itemise the charges
     assert flags[0].page_id == "b1"
     assert flags[0].field == "room_rent_per_day"
     assert flags[0].evidence == "7000"
-    assert flags[0].reason.startswith(
+    assert flags[0].reason == (
         "Your room cost Rs 7000 a day; your policy pays up to Rs 5000."
-        " The insurer may also cut doctor and nursing charges by about 29%."
+        " Doctor and nursing fees may be cut by about 29%."
+        " Medicines, implants, tests and ICU charges should not be cut; ask billing to list"
+        " them separately."
     )
     assert flags[0].clause_id == "C3.1"
     _assert_reason_concise(flags)
@@ -518,6 +520,13 @@ def test_room_rent_over_limit_positive_negative_and_none_limit() -> None:
     assert check_room_rent([at_limit, unparseable, abstain], _policy(room_limit=5000)) == []
 
 
+def test_room_rent_just_over_limit_says_under_one_percent() -> None:
+    page = PageReading(page_id="b1", kind=DocKind.BILL, fields={"room_rent_per_day": _val("5001")})
+    [flag] = check_room_rent([page], _policy(room_limit=5000))
+    assert "by under 1%" in flag.reason and "about 0%" not in flag.reason
+    _assert_reason_concise([flag])
+
+
 def test_investigation_only_positive_and_negative() -> None:
     diag_bill = PageReading(
         page_id="b1",
@@ -538,6 +547,11 @@ def test_investigation_only_positive_and_negative() -> None:
     assert flags[0].page_id == "b1"
     assert flags[0].field == "bill_lines"
     assert flags[0].clause_id == "Excl04"
+    assert flags[0].reason == (
+        "This bill shows only tests and room charges. Insurers can refuse claims for admissions"
+        " mainly for tests (standard exclusion Excl04). If treatment was given, ask the doctor"
+        " to write in the summary what it was and why admission was needed."
+    )
     _assert_reason_concise(flags)
 
     no_clause = check_investigation_only([diag_bill], _policy(include_clauses=False))

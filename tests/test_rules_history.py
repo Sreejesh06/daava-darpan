@@ -115,14 +115,26 @@ def test_accuracy_note_is_exported_for_the_report_footer() -> None:
     )
 
 
-def test_under_wait_reason_leads_with_relatedness_and_keeps_declaration() -> None:
+def test_under_wait_reason_for_a_declared_condition_gives_the_wait_end() -> None:
+    summary = _summary(["K/C/O HTN"], admission_date="15/06/2024")
+    [flag] = check_ped_phrase([summary], _policy(declared_conditions=("htn",)))
+    assert flag.group is Group.ASK_HOSPITAL and flag.clause_id == "Excl01"
+    assert flag.reason == (
+        "Your policy may not pay for care of high BP until 01/04/2027."
+        " Other waiting periods in your policy may still apply."
+        " Ask the doctor to note in writing whether this admission was caused by high BP."
+    )
+
+
+def test_under_wait_reason_for_an_undeclared_condition_gives_no_end_date() -> None:
     [flag] = check_ped_phrase([_summary(["K/C/O HTN"], admission_date="15/06/2024")], _policy())
     assert flag.group is Group.ASK_HOSPITAL and flag.clause_id == "Excl01"
     assert flag.reason == (
-        "Your policy may not pay for care of high BP until 01/04/2027; other illnesses are"
-        " covered. Ask the doctor to note in writing whether this admission was caused by"
-        " high BP. Make sure your proposal form lists high BP."
+        "If your proposal form leaves out high BP, the insurer may reject this claim or cancel"
+        " your cover. A waiting period may also apply."
+        " Ask the doctor to note in writing whether this admission was caused by high BP."
     )
+    assert "until" not in flag.reason and "covered" not in flag.reason
 
 
 def test_ped_lines_on_one_page_merge_into_one_flag() -> None:
@@ -183,10 +195,11 @@ def test_months_between_counts_calendar_months() -> None:
 def test_ped_tier_inside_waiting_period() -> None:
     [flag] = _ped_at("01/12/2022")  # 35 months
     assert flag.kind is FlagKind.PED_PHRASE and flag.group is Group.ASK_HOSPITAL
-    assert "may not pay for care of high BP until 01/01/2023" in flag.reason
-    # A declared condition still waits out the waiting period.
+    assert "01/01/2023" not in flag.reason and "waiting period may also apply" in flag.reason
+    # A declared condition still waits out the waiting period, to a known date.
     [declared] = _ped_at("01/12/2022", declared_conditions=("htn",))
-    assert declared.reason == flag.reason
+    assert declared.group is Group.ASK_HOSPITAL
+    assert "may not pay for care of high BP until 01/01/2023" in declared.reason
 
 
 @pytest.mark.parametrize("admission", ["01/01/2023", "01/12/2024"])  # 36 and 59 months
@@ -203,6 +216,8 @@ def test_ped_tier_after_moratorium_is_information_only() -> None:
     assert flag.clause_id == "moratorium"
     assert flag.evidence == f"K/C/O HTN | {MORATORIUM_SOURCE}"
     assert "not mentioning high BP" in flag.reason and "limits still apply" in flag.reason
+    assert "unless it proves fraud" in flag.reason
+    assert "sum insured you first took" in flag.reason
     assert "IRDAI" not in flag.reason and "cannot be contested" not in flag.reason
 
 
@@ -259,7 +274,7 @@ def test_prescription_before_cover_follows_the_cover_tiers() -> None:
     assert ported.group is Group.INFO and ported.clause_id == "moratorium"
     short = flag_at("01/12/2025")  # 20 months
     assert short.group is Group.ASK_HOSPITAL and short.clause_id == "Excl01"
-    assert "may not pay until 01/04/2027" in short.reason
+    assert "ending 01/04/2027 only if the illness is on your proposal form" in short.reason
 
 
 def test_declaration_must_cover_every_condition_in_the_line() -> None:
@@ -316,8 +331,22 @@ def test_unknown_declared_condition_and_bad_wait_are_rejected(tmp_path) -> None:
     with pytest.raises(ValueError, match="ped_waiting_months"):
         _yaml_policy(tmp_path, "", wait="72")
     with pytest.raises(ValueError, match="ped_waiting_months"):
+        _yaml_policy(tmp_path, "", wait="49")
+    with pytest.raises(ValueError, match="ped_waiting_months"):
         _yaml_policy(tmp_path, "", wait="-1")
     assert _yaml_policy(tmp_path, "", wait="0").ped_waiting_months == 0
+    # Older schedules may carry the 48-month wait that standard exclusion Excl01 allows.
+    assert _yaml_policy(tmp_path, "", wait="48").ped_waiting_months == 48
+
+
+def test_shipped_policies_quote_the_investigation_exclusion() -> None:
+    for uin in ("SAMPLE-HEALTH-001", "SAMPLE-HEALTH-002", "SAMPLE-HEALTH-003"):
+        policy = policy_for(uin)
+        assert policy.clauses["investigation_only"].text == (
+            "Expenses related to any admission primarily for diagnostics and evaluation"
+            " purposes only are excluded."
+        )
+        assert "first policy" in policy.clauses["moratorium"].text
 
 
 def test_shipped_policies_cite_a_moratorium_clause() -> None:
@@ -399,6 +428,15 @@ def test_onset_flags_only_when_its_latest_date_is_before_cover(onset: str, flagg
         "Admitted 2 years after last visit",
         "Chronic smoker, 20 pack-years",
         "No history of diabetes for 5 years",
+        "Father k/c/o HTN",
+        "Mother - DM",
+        "Family h/o DM",
+        "FH: HTN",
+        "Father k/c/o HTN for 10 yrs",
+        "Mother - DM x 15 years",
+        "Family history: DM for 10 years, HTN since 2015",
+        "F/H/O DM since 20 yrs",
+        "Family h/o DM for 5 years",
     ],
 )
 def test_ped_phrase_false_positives(line_text: str) -> None:
@@ -417,6 +455,10 @@ def test_ped_phrase_false_positives(line_text: str) -> None:
         "Nil other comorbidities apart from k/c/o HTN",
         "No alcohol or smoking k/c/o DM",
         "UHID No 4521 k/c/o HTN",
+        "Father k/c/o HTN, k/c/o DM since 5 yrs",
+        "Family history of DM. K/C/O HTN for 5 yrs",
+        "Mother of two, k/c/o HTN",
+        "Mother of two k/c/o HTN",
     ],
 )
 def test_ped_phrase_found_in_context(line_text: str) -> None:

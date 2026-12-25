@@ -112,6 +112,8 @@ def check_room_rent(readings: list[PageReading], policy: Policy) -> list[Flag]:
         if rent is None:
             continue
         if rent > limit * 100:
+            cut = round(100 - limit * 10000 / rent)
+            share = f"about {cut}%" if cut >= 1 else "under 1%"
             flags.append(
                 Flag(
                     kind=FlagKind.ROOM_RENT_OVER_LIMIT,
@@ -121,9 +123,9 @@ def check_room_rent(readings: list[PageReading], policy: Policy) -> list[Flag]:
                     evidence=rent_text,
                     reason=(
                         f"Your room cost Rs {_rupees(rent)} a day; your policy pays up to"
-                        f" Rs {limit}. The insurer may also cut doctor and nursing charges by"
-                        f" about {round(100 - limit * 10000 / rent)}%. Ask the billing desk to"
-                        " split charges into room, doctor and nursing."
+                        f" Rs {limit}. Doctor and nursing fees may be cut by {share}."
+                        " Medicines, implants, tests and ICU charges should not be cut; ask"
+                        " billing to list them separately."
                     ),
                     clause_id=cid,
                 )
@@ -153,10 +155,10 @@ def check_investigation_only(readings: list[PageReading], policy: Policy) -> lis
                     field="bill_lines",
                     evidence=", ".join(descriptions),
                     reason=(
-                        "This bill shows only tests and room charges. Insurers often refuse"
-                        " claims for admissions that were only for tests. If treatment was"
-                        " given, ask the doctor to write in the summary why admission was"
-                        " needed and what treatment was given."
+                        "This bill shows only tests and room charges. Insurers can refuse"
+                        " claims for admissions mainly for tests (standard exclusion Excl04)."
+                        " If treatment was given, ask the doctor to write in the summary what it"
+                        " was and why admission was needed."
                     ),
                     clause_id=cid,
                 )

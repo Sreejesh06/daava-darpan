@@ -87,6 +87,9 @@ class _PackStats:
     n_flags_matched: int = 0
     per_kind_total: dict[str, int] = field(default_factory=lambda: defaultdict(int))
     per_kind_matched: dict[str, int] = field(default_factory=lambda: defaultdict(int))
+    per_field_total: dict[str, int] = field(default_factory=lambda: defaultdict(int))
+    per_field_accept: dict[str, int] = field(default_factory=lambda: defaultdict(int))
+    per_field_wrong: dict[str, int] = field(default_factory=lambda: defaultdict(int))
     false_flag: bool = False
     cannot_read: bool = False
 
@@ -138,6 +141,36 @@ def _score_lines(stats: _PackStats, truth: schema.PackTruth, reading: schema.Pag
     ]
     stats.n_bill_lines += len(true_bill)
     stats.n_bill_lines_matched += _count_matches(true_bill, read_bill)
+
+
+class OracleReader:
+    """Reads each page as its pack's answer key says, every value accepted.
+
+    Running the rules on these readings gives the ceiling a perfect reader could reach.
+    """
+
+    def __init__(self) -> None:
+        self._truths: dict[Path, schema.PackTruth] = {}
+
+    def read(self, image: Path, kind: schema.DocKind, page_id: str) -> schema.PageReading:
+        pack_dir = Path(image).parent
+        if pack_dir not in self._truths:
+            self._truths[pack_dir] = schema.load_truth(pack_dir / "truth.json")
+        truth = self._truths[pack_dir]
+        accept = schema.Status.ACCEPT
+        fields = {
+            name: schema.Value(text=text, status=accept, page_id=page_id)
+            for name, text in truth.pages.get(page_id, {}).items()
+        }
+        history = [
+            schema.Value(text=line, status=accept, page_id=page_id)
+            for line in truth.history_lines.get(page_id, [])
+        ]
+        bill = [
+            schema.BillLine(desc, schema.Value(text=amount, status=accept, page_id=page_id))
+            for desc, amount in truth.bill_lines.get(page_id, [])
+        ]
+        return schema.PageReading(page_id, kind, fields, history, bill)
 
 
 def _pack_dirs(packs_dir: Path) -> list[Path]:
@@ -203,6 +236,7 @@ def _score_pack(pack_dir: Path, reader: pipeline.Reader, pol: schema.Policy) -> 
             stats.n_bill_lines += len(truth.bill_lines.get(page_id, []))
         for field_name, truth_text in truth_fields.items():
             stats.n_fields += 1
+            stats.per_field_total[field_name] += 1
             val = reading.fields.get(field_name) if reading is not None else None
             matched = (
                 val is not None
@@ -215,8 +249,10 @@ def _score_pack(pack_dir: Path, reader: pipeline.Reader, pol: schema.Policy) -> 
                 stats.n_review += 1
             elif val.status == schema.Status.ACCEPT:
                 stats.n_accept += 1
+                stats.per_field_accept[field_name] += 1
                 if not matched:
                     stats.n_wrong_accept += 1
+                    stats.per_field_wrong[field_name] += 1
 
     for issue in truth.issues:
         kind = issue.kind.value
@@ -317,6 +353,23 @@ def _summarise(stats: list[_PackStats], n_boot: int, seed: int) -> dict[str, Any
         for kind in planted_kinds
     }
 
+    per_field: dict[str, dict[str, Any]] = {}
+    for name in sorted({f for s in stats for f in s.per_field_total}):
+        counts = [
+            (
+                s.per_field_total.get(name, 0),
+                s.per_field_accept.get(name, 0),
+                s.per_field_accept.get(name, 0) - s.per_field_wrong.get(name, 0),
+            )
+            for s in stats
+        ]
+        per_field[name] = {
+            "n": sum(total for total, _, _ in counts),
+            "coverage": boot([(accept, total) for total, accept, _ in counts]),
+            "accepted_accuracy": boot([(right, accept) for _, accept, right in counts]),
+            "system_accuracy": boot([(right, total) for total, _, right in counts]),
+        }
+
     # Field, line and flag shares cluster within a pack, so their intervals resample whole packs.
     # Issues and clean packs are close to independent trials, so they get Wilson intervals.
     return {
@@ -339,6 +392,7 @@ def _summarise(stats: list[_PackStats], n_boot: int, seed: int) -> dict[str, Any
             [(int(s.cannot_read), 1) if s.clean else (0, 0) for s in stats]
         ),
         "per_kind_recall": per_kind_recall,
+        "per_field": per_field,
     }
 
 
@@ -417,9 +471,24 @@ def format_markdown(metrics: dict[str, Any]) -> str:
 
     lines += [
         "",
+        "Single-read and two-read `coverage` are not comparable: one read has no second read to"
+        " disagree with. Compare them on `wrong_among_accepted` and `issue_recall`.",
+        "",
         "95% intervals: Wilson for issue recall and clean-pack rates; for the rest, a bootstrap"
         " that resamples whole packs.",
     ]
+
+    field_cols = ("coverage", "accepted_accuracy", "system_accuracy")
+    lines += [
+        "",
+        "Per field (overall, scalar fields; a name read from two page kinds counts both):",
+        "",
+        "| Field | n | " + " | ".join(field_cols) + " |",
+        "| --- | --- | " + " | ".join("---" for _ in field_cols) + " |",
+    ]
+    for name, row in metrics["overall"].get("per_field", {}).items():
+        cells = [name, str(row["n"])] + [_fmt_rate(row[col]) for col in field_cols]
+        lines.append("| " + " | ".join(cells) + " |")
     return "\n".join(lines) + "\n"
 
 
@@ -468,9 +537,31 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--code-version", default=None, help="Code version to record (default: git SHA)."
     )
+    parser.add_argument(
+        "--oracle",
+        action="store_true",
+        help="Run the rules on each pack's answer key instead of model reads (the ceiling).",
+    )
     parser.add_argument("--label", default=None, help="Heading for this run in metrics.md.")
     parser.add_argument("--out", type=Path, default=Path("results"))
     args = parser.parse_args(argv)
+
+    if args.oracle:
+        if args.live:
+            print("--oracle reads no images; drop --live.", file=sys.stderr)
+            return 1
+        try:
+            metrics = evaluate(
+                args.packs, OracleReader(), policies=resolve_policies(args.packs, args.policies)
+            )
+        except (FileNotFoundError, ValueError) as exc:
+            print(exc, file=sys.stderr)
+            return 1
+        metrics["label"] = args.label or "oracle"
+        metrics["reads"] = "oracle"
+        metrics["code_version"] = args.code_version or _git_sha()
+        metrics["prompt_ids"] = []
+        return _write_results(args.out, metrics)
 
     # Imported lazily so evaluate() and tests work without reader/torch installed.
     from daava_darpan.reader import (
@@ -519,10 +610,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     if speed is not None:
         metrics["speed"] = speed
-    args.out.mkdir(parents=True, exist_ok=True)
-    (args.out / "metrics.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
-    table = format_markdown(metrics) + (format_speed(speed) if speed is not None else "")
-    (args.out / "metrics.md").write_text(table, encoding="utf-8")
+    return _write_results(args.out, metrics, format_speed(speed) if speed is not None else "")
+
+
+def _write_results(out: Path, metrics: dict[str, Any], extra_md: str = "") -> int:
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "metrics.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
+    table = format_markdown(metrics) + extra_md
+    (out / "metrics.md").write_text(table, encoding="utf-8")
     print(table, end="")
     return 0
 
