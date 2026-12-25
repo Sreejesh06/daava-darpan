@@ -31,7 +31,7 @@ HELDOUT = Wording(
         "Asthmatic since childhood, uses an inhaler",
         "Old case of hypothyroidism, on thyroxine 50 mcg",
         "Known epileptic on Tab. Levetiracetam since 2016",
-        "Chronic kidney disease stage 3, under nephrology follow-up",
+        "Chronic renal insufficiency, followed by nephrology",
     ),
     htn_phrases=("Hypertensive x 10 yrs, on Tab. Telmisartan", "Known hypertensive since 2015"),
     declared_htn_line="Known hypertensive, on Tab. Telmisartan 40 mg OD.",
