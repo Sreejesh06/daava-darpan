@@ -65,3 +65,9 @@ def test_quantised_weights_stay_on_one_gpu():
     assert device_map("int8", cuda=True) == {"": 0}
     assert device_map("fp16", cuda=True) == "auto"  # 16 GB of weights spread over two T4s
     assert device_map("nf4", cuda=False) == "auto"
+
+
+def test_uneven_calls_per_page_scale_the_page_time_and_name_the_calls() -> None:
+    summary = speed_summary([12.0, 12.0, 6.0], calls_per_page=2.5)
+    assert summary["seconds_per_page"] == 25.0
+    assert "Seconds per page (2.5 calls a page) | 25.0" in format_speed(summary)

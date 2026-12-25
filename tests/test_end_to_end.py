@@ -9,7 +9,7 @@ from pathlib import Path
 
 from daava_darpan.evaluate import evaluate
 from daava_darpan.reader import GatedReader, RecordingStore, ReplayBackend
-from daava_darpan.reader.prompts import prompts_for
+from daava_darpan.reader.prompts import SIGNATURE_PROMPT, prompts_for
 from daava_darpan.schema import DocKind, load_manifest, load_truth
 from daava_darpan.synth import generate
 
@@ -34,6 +34,9 @@ def _write_oracle_recordings(packs: Path, store: RecordingStore) -> None:
             image = pack_dir / page.image
             store.put(image, spec_a.prompt_id, spec_a.text, json.dumps(read_a))
             store.put(image, spec_b.prompt_id, spec_b.text, "\n".join(lines))
+            if "doctor_signature" in fields:
+                signed = fields["doctor_signature"].capitalize()
+                store.put(image, SIGNATURE_PROMPT.prompt_id, SIGNATURE_PROMPT.text, f"{signed}.")
 
 
 def test_perfect_reader_catches_every_planted_issue_and_nothing_else(tmp_path):

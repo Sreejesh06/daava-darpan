@@ -9,3 +9,4 @@ build/
 .env
 # Generated synthetic packs; recordings/ and results/ are committed on purpose.
 data/packs/
+data/real-format/

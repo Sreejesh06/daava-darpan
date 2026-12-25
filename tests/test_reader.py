@@ -23,7 +23,7 @@ from daava_darpan.reader import (
 )
 from daava_darpan.reader.backends import MAX_NEW_TOKENS, quantization_kwargs, vision_dtype
 from daava_darpan.reader.gate import _gate_field, _is_readable
-from daava_darpan.reader.prompts import LABELS, prompts_for
+from daava_darpan.reader.prompts import LABELS, SIGNATURE_PROMPT, all_prompts_for, prompts_for
 from daava_darpan.schema import FIELDS, DocKind, Status
 
 
@@ -36,6 +36,8 @@ class FakeBackend:
 
     def generate(self, image: Path, prompt_id: str, prompt: str) -> str:
         self.calls.append((image, prompt_id))
+        if prompt_id == "signature.question.v1" and prompt_id not in self._responses:
+            return "Yes."  # pages with a signature get its own question; signed unless set
         return self._responses[prompt_id]
 
 
@@ -93,6 +95,7 @@ def test_discharge_summary_agreement_disagreement_unreadable_and_history(tmp_pat
             {
                 "discharge_summary.json.v3": read_a,
                 "discharge_summary.lines.v3": read_b,
+                "signature.question.v1": "No.",
             }
         )
     )
@@ -127,9 +130,10 @@ def test_discharge_summary_agreement_disagreement_unreadable_and_history(tmp_pat
     assert reading.fields["onset"].text is None
     assert reading.fields["onset"].reads == ("4 days", "UNREADABLE")
 
-    assert reading.fields["doctor_signature"].status is Status.ABSTAIN
-    assert reading.fields["doctor_signature"].text is None
-    assert reading.fields["doctor_signature"].reads == (None, "yes")
+    # The signature comes from its own question, not from the two reads (None and "yes").
+    assert reading.fields["doctor_signature"].status is Status.ACCEPT
+    assert reading.fields["doctor_signature"].text == "no"
+    assert reading.fields["doctor_signature"].reads == ("No.",)
 
     # History lines: matched -> ACCEPT; only in one read -> REVIEW.
     assert [(h.text, h.status, h.page_id) for h in reading.history_lines] == [
@@ -214,6 +218,7 @@ def test_garbage_json_causes_every_field_to_abstain(tmp_path: Path) -> None:
     reading = reader.read(image, DocKind.PRESCRIPTION, "p3")
 
     assert set(reading.fields) == set(FIELDS[DocKind.PRESCRIPTION])
+    assert reading.fields.pop("doctor_signature").status is Status.ACCEPT  # its own question
     for val in reading.fields.values():
         assert val.status is Status.ABSTAIN
         assert val.text is None
@@ -705,7 +710,13 @@ def test_reads_patram_style_keys_abstentions_and_presence_words(tmp_path: Path) 
         "history: Nil significant past medical history.\n"
     )
     reader = GatedReader(
-        FakeBackend({"discharge_summary.json.v3": read_a, "discharge_summary.lines.v3": read_b})
+        FakeBackend(
+            {
+                "discharge_summary.json.v3": read_a,
+                "discharge_summary.lines.v3": read_b,
+                "signature.question.v1": "unreadable",
+            }
+        )
     )
     page = reader.read(image, DocKind.DISCHARGE_SUMMARY, "p1")
 
@@ -770,3 +781,43 @@ def test_phone_photo_saved_sideways_is_turned_upright(tmp_path: Path) -> None:
     plain = tmp_path / "scan.png"
     Image.new("RGB", (300, 400), "white").save(plain)
     assert load_page(plain).size == (300, 400)  # no EXIF: left as is
+
+
+@pytest.mark.parametrize(
+    ("answer", "status", "text"),
+    [
+        ("No.", Status.ACCEPT, "no"),
+        ("Yes, there is a signature in blue ink.", Status.ACCEPT, "yes"),
+        ("There is a printed name only; no handwritten signature.", Status.ACCEPT, "no"),
+        ("The area is cut off in the photo.", Status.REVIEW, "The area is cut off in the photo."),
+        ("unreadable", Status.ABSTAIN, None),
+        ("", Status.ABSTAIN, None),
+    ],
+)
+def test_signature_question_alone_decides_the_signature(
+    tmp_path: Path, answer: str, status: Status, text: str | None
+) -> None:
+    backend = FakeBackend(
+        {
+            "prescription.json.v3": '{"prescription date": "05/04/2025", "signature": "yes"}',
+            "prescription.lines.v3": "prescription date: 05/04/2025\ndoctor signature: yes",
+            "signature.question.v1": answer,
+        }
+    )
+    value = (
+        GatedReader(backend)
+        .read(_make_image(tmp_path), DocKind.PRESCRIPTION, "p1")
+        .fields["doctor_signature"]
+    )
+    assert (value.status, value.text, value.reads) == (status, text, (answer,))
+
+
+def test_signature_question_is_asked_only_of_pages_with_a_signature(tmp_path: Path) -> None:
+    image = _make_image(tmp_path)
+    backend = FakeBackend({"bill.json.v3": "{}", "bill.lines.v3": ""})
+    GatedReader(backend).read(image, DocKind.BILL, "p2")
+    assert [prompt_id for _, prompt_id in backend.calls] == ["bill.json.v3", "bill.lines.v3"]
+    asked = {kind: [s.prompt_id for s in all_prompts_for(kind)] for kind in DocKind}
+    assert SIGNATURE_PROMPT.prompt_id not in asked[DocKind.BILL]
+    assert asked[DocKind.PRESCRIPTION][-1] == SIGNATURE_PROMPT.prompt_id
+    assert asked[DocKind.DISCHARGE_SUMMARY][-1] == SIGNATURE_PROMPT.prompt_id

@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from . import pipeline, policy, schema
 from .normalize import YESNO_FIELDS, normalize_amount, normalize_date, normalize_yesno
-from .reader.prompts import prompts_for
+from .reader.prompts import all_prompts_for
 
 if TYPE_CHECKING:
     from .reader.backends import MissingRecording
@@ -200,8 +200,8 @@ def resolve_policies(packs_dir: Path, policy_dir: Path | None = None) -> dict[st
 
 
 def current_prompt_ids() -> frozenset[str]:
-    """Prompt ids this code sends, over every document kind and both reads."""
-    return frozenset(spec.prompt_id for kind in schema.DocKind for spec in prompts_for(kind))
+    """Prompt ids this code sends, over every document kind and every call."""
+    return frozenset(spec.prompt_id for kind in schema.DocKind for spec in all_prompts_for(kind))
 
 
 def check_prompt_versions(recorded: frozenset[str], current: frozenset[str]) -> None:
@@ -606,10 +606,12 @@ def main(argv: list[str] | None = None) -> int:
         # Written so a check can run in another process, which never has to load the model.
         metrics["vision_dtype"] = patram.vision_dtype
         metrics["unmapped_keys"] = sorted(reader.unmapped_keys)
+    pages = sum(len(schema.load_manifest(m).pages) for m in Path(args.packs).glob("*/pack.json"))
     speed = speed_summary(
         store.seconds,
         args.gpu_usd_per_hour,
-        calls_per_page=len(args.reads),
+        # The mean call is averaged over every call, so scale by the calls a page really took.
+        calls_per_page=round(len(store.seconds) / pages, 2) if pages else len(args.reads),
         model_load_seconds=patram.load_seconds if patram is not None else None,
     )
     if speed is not None:
