@@ -254,6 +254,8 @@ class SampleLibrary:
                         for p in manifest.pages
                     ],
                     "planted": _issue_tags(truth.issues),
+                    # A degraded copy of another pack's pages, as the GPU run writes them.
+                    "photo_copy": truth.condition != "render",
                 }
             )
         return out
@@ -266,7 +268,7 @@ def featured(listing: list[dict], limit: int = 6) -> list[str]:
     """
     picked: list[str] = []
     seen: set[str] = set()
-    pool = [s for s in listing if s["planted"]]
+    pool = [s for s in listing if s["planted"] and not s.get("photo_copy")]
     while pool and len(picked) < limit - 1:
         best = max(pool, key=lambda s: (len(set(s["planted"]) - seen), -len(s["planted"])))
         if not set(best["planted"]) - seen:
@@ -274,7 +276,7 @@ def featured(listing: list[dict], limit: int = 6) -> list[str]:
         picked.append(best["id"])
         seen |= set(best["planted"])
         pool.remove(best)
-    clean = next((s["id"] for s in listing if not s["planted"]), None)
+    clean = next((s["id"] for s in listing if not s["planted"] and not s.get("photo_copy")), None)
     if clean:
         picked.append(clean)
     return picked

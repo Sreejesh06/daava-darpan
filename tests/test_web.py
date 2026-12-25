@@ -63,6 +63,26 @@ def test_featured_covers_every_planted_kind_and_adds_a_clean_family():
     assert picked == ["a", "c", "d"]
 
 
+def test_featured_skips_photo_copies():
+    listing = [
+        {"id": "a_photo", "planted": ["ped_phrase"], "photo_copy": True},
+        {"id": "a", "planted": ["ped_phrase"], "photo_copy": False},
+        {"id": "c_photo", "planted": [], "photo_copy": True},
+        {"id": "c", "planted": [], "photo_copy": False},
+    ]
+    assert featured(listing) == ["a", "c"]
+
+
+def test_photo_copies_are_marked(tmp_path):
+    lib = SampleLibrary(tmp_path, count=2, seed=7)
+    from daava_darpan.synth import generate
+
+    generate(tmp_path, n=2, seed=7, simulated_photo=True)
+    listing = lib.listing()
+    assert [s["photo_copy"] for s in listing] == [False, True, False, True]
+    assert listing[1]["id"] == listing[0]["id"] + "_photo"
+
+
 def test_doc_kinds_lists_the_three_papers_in_order():
     assert [k["value"] for k in doc_kinds()] == ["summary", "bill", "prescription"]
 

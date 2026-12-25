@@ -45,16 +45,17 @@
 
   // ---------------- sample families ----------------
   function familyButton(s) {
+    const copy = s.photo_copy ? [h("span", { class: "chip photo" }, "Photo copy")] : [];
     const chips = s.planted.length
       ? s.planted.map((k) => h("span", { class: "chip" }, ISSUE_NAMES[k] || k))
       : [h("span", { class: "chip clean" }, "Nothing planted")];
     const btn = h(
       "button",
       { class: "family", type: "button", "aria-pressed": "false", "data-id": s.id, onclick: () => openSample(s.id) },
-      h("span", { class: "who" }, s.patient || s.id),
+      h("span", { class: "who" }, (s.patient || s.id) + (s.photo_copy ? ", photographed" : "")),
       h("span", { class: "meta" }, `${s.pages.map((p) => p.label).join(" · ")}`),
       h("span", { class: "meta" }, s.policy_product),
-      h("span", { class: "chips", "aria-label": "Planted problems" }, chips),
+      h("span", { class: "chips", "aria-label": "Planted problems" }, copy, chips),
     );
     return h("li", {}, btn);
   }

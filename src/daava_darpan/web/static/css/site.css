@@ -341,6 +341,7 @@ section { padding: 84px 0 0; scroll-margin-top: 20px; }
   border: 1px solid var(--line-strong); color: var(--ink-2); background: var(--paper-warm);
 }
 .chip.clean { border-color: rgba(47, 122, 75, 0.4); color: var(--ok); }
+.chip.photo { border-color: var(--ink); background: var(--ink); color: #fff; }
 .more { margin-top: 12px; }
 .more summary { cursor: pointer; font: 500 12px var(--f-mono); color: var(--muted); padding: 6px 0; }
 
