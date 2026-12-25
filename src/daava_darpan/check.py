@@ -1,6 +1,6 @@
 """Photos in, family report out: check a family's own pages against their policy.
 
-    python -m daava_darpan.check --photos summary.jpg bill.jpg --kinds summary,bill \
+    python -m daava_darpan.check --photos summary.jpg bill.jpg \
         --policy SAMPLE-HEALTH-001 --recordings recordings/family.jsonl --out report.html
 
 Without --live the pages are replayed from --recordings; with --live Patram reads them and every
@@ -63,9 +63,9 @@ def _plural(n: int, word: str) -> str:
     return f"{n} {word}" if n == 1 else f"{n} {word}s"
 
 
-def _validate(args: argparse.Namespace) -> tuple[list[DocKind], Policy]:
-    kinds = parse_kinds(args.kinds)
-    if len(kinds) != len(args.photos):
+def _validate(args: argparse.Namespace) -> tuple[list[DocKind] | None, Policy]:
+    kinds = None if args.kinds is None else parse_kinds(args.kinds)
+    if kinds is not None and len(kinds) != len(args.photos):
         raise InputError(
             f"{_plural(len(args.photos), 'photo')} but {_plural(len(kinds), 'kind')};"
             " give one kind per photo, in the same order"
@@ -82,13 +82,32 @@ def _validate(args: argparse.Namespace) -> tuple[list[DocKind], Policy]:
     return kinds, resolve_policy(args.policy)
 
 
+def _name_pages(backend, photos: list[Path]) -> tuple[list[Path], list[DocKind], list[str]]:
+    """Ask Patram which claim paper each photo is; photos that are none of them are left out."""
+    from .reader import classify_page
+
+    kept, kinds, left_out = [], [], []
+    for photo in photos:
+        kind = classify_page(backend, photo)
+        if kind is None:
+            print(f"{photo.name}: not a discharge summary, bill or prescription; not checked")
+            left_out.append(photo.name)
+        else:
+            print(f"{photo.name}: {kind.value}")
+            kept.append(photo)
+            kinds.append(kind)
+    return kept, kinds, left_out
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Check a family's discharge papers and write a one-page report."
     )
     parser.add_argument("--photos", type=Path, nargs="+", required=True, help="page images")
     parser.add_argument(
-        "--kinds", required=True, help=f"one per photo, comma separated: {', '.join(KIND_NAMES)}"
+        "--kinds",
+        help=f"one per photo, comma separated: {', '.join(KIND_NAMES)};"
+        " leave out to have Patram name each page",
     )
     parser.add_argument("--policy", required=True, help="shipped policy id or policy YAML path")
     parser.add_argument("--live", action="store_true", help="read the photos with Patram")
@@ -115,7 +134,6 @@ def main(argv: list[str] | None = None) -> int:
         print(exc, file=sys.stderr)
         return 1
 
-    pages = photo_pages(args.photos, kinds)
     if args.live:
         from .reader import PatramBackend, RecordingBackend
 
@@ -123,6 +141,17 @@ def main(argv: list[str] | None = None) -> int:
     else:
         backend = ReplayBackend(store)
     try:
+        photos, not_checked = list(args.photos), []
+        if kinds is None:
+            photos, kinds, not_checked = _name_pages(backend, args.photos)
+            if not photos:
+                print(
+                    "none of the photos looks like a discharge summary, a hospital bill or a"
+                    " prescription; give --kinds to say which each one is",
+                    file=sys.stderr,
+                )
+                return 1
+        pages = photo_pages(photos, kinds)
         readings = read_pages(Path(), pages, GatedReader(backend, reads=args.reads))
     except MissingRecording as exc:
         print(
@@ -135,8 +164,8 @@ def main(argv: list[str] | None = None) -> int:
 
     flags = check_pack(readings, policy)
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(render_report(flags, policy, pages), encoding="utf-8")
-    print(f"Wrote {args.out}: {len(pages)} pages, {len(flags)} flags.")
+    args.out.write_text(render_report(flags, policy, pages, not_checked), encoding="utf-8")
+    print(f"Wrote {args.out}: {_plural(len(pages), 'page')}, {_plural(len(flags), 'flag')}.")
     return 0
 
 

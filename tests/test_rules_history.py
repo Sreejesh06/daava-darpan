@@ -532,3 +532,19 @@ def test_whole_pack_keeps_one_card_per_kind_on_a_summary() -> None:
     lines = ["K/C/O HTN", "K/C/O DM for 8 years", "H/o asthma since 2010"]
     flags = check_pack([_summary(lines, admission_date="15/06/2024", onset="3 years")], _policy())
     assert sorted(f.kind for f in flags) == [FlagKind.ONSET_BEFORE_POLICY, FlagKind.PED_PHRASE]
+
+
+def test_schedule_only_policy_gets_the_standard_clauses_without_pages(tmp_path):
+    path = tmp_path / "mine.yaml"
+    path.write_text(
+        "insurer: My Insurer\nstart_date: 01/04/2023\nroom_rent_limit_per_day: 4000\n"
+        "ped_waiting_months: 24\ndeclared_conditions: [High BP]\n",
+        encoding="utf-8",
+    )
+    policy = load_policy(path)
+    assert policy.uin == "your policy" and policy.insurer == "My Insurer"
+    assert policy.declared_conditions == ("htn",)
+    assert set(policy.clauses) == {"ped", "moratorium", "room_rent", "investigation_only"}
+    assert all(c.page is None for c in policy.clauses.values())
+    assert "24 months" in policy.clauses["ped"].text
+    assert policy.clauses["investigation_only"].clause_id == "Excl04"

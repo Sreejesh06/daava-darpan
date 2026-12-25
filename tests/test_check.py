@@ -80,6 +80,12 @@ def test_replay_writes_the_same_report_as_the_pack_command(family, tmp_path):
     assert html == from_pack.read_text(encoding="utf-8")
 
 
+def test_summary_line_counts_in_words(family, capsys):
+    assert check.main(_args(family)) == 0
+    out = capsys.readouterr().out
+    assert ": 2 pages, 1 flag." in out, out
+
+
 def test_policy_can_be_a_yaml_path_and_kind_a_short_name(family):
     path = POLICY_DIR / f"{family['policy']}.yaml"
     kinds = family["kinds"].replace("discharge_summary", "summary").upper()
@@ -168,3 +174,44 @@ def test_replay_miss_names_the_photo(family, capsys, tmp_path):
 def test_module_import_does_not_load_torch():
     code = "import sys, daava_darpan.check; sys.exit('torch' in sys.modules)"
     assert subprocess.run([sys.executable, "-c", code]).returncode == 0
+
+
+def _record_kinds(f, answers: list[str]) -> None:
+    from daava_darpan.reader import KIND_PROMPT
+
+    store = RecordingStore(f["recordings"])
+    for photo, answer in zip(f["photos"], answers, strict=True):
+        store.put(photo, KIND_PROMPT.prompt_id, KIND_PROMPT.text, answer)
+
+
+_ANSWERS = {
+    "discharge_summary": "Discharge summary",
+    "bill": "Hospital bill",
+    "prescription": "Prescription",
+}
+
+
+def test_without_kinds_patram_names_each_page_and_the_report_is_the_same(family, tmp_path):
+    assert check.main(_args(family)) == 0
+    tagged = family["out"].read_text(encoding="utf-8")
+
+    _record_kinds(family, [_ANSWERS[k] for k in family["kinds"].split(",")])
+    auto_out = tmp_path / "auto.html"
+    assert check.main(_args(family, **{"--kinds": None, "--out": str(auto_out)})) == 0
+    assert auto_out.read_text(encoding="utf-8") == tagged
+
+
+def test_a_page_that_is_not_a_claim_paper_is_named_and_left_out(family, capsys):
+    answers = [_ANSWERS[k] for k in family["kinds"].split(",")]
+    answers[0] = "Other"
+    _record_kinds(family, answers)
+    assert check.main(_args(family, **{"--kinds": None})) == 0
+    html = family["out"].read_text(encoding="utf-8")
+    assert "Not checked" in html and "IMG_0001.png" in html
+    assert f"{len(answers) - 1} pages checked" in html or "1 page checked" in html
+    assert "IMG_0001.png: not a discharge summary, bill or prescription" in capsys.readouterr().out
+
+
+def test_no_claim_paper_among_the_photos_stops(family, capsys):
+    _record_kinds(family, ["Other"] * len(family["photos"]))
+    _fails(_args(family, **{"--kinds": None}), capsys, "none of the photos")

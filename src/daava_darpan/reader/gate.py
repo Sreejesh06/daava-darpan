@@ -12,7 +12,14 @@ from pathlib import Path
 from ..normalize import YESNO_FIELDS, normalize_amount, normalize_date, normalize_yesno
 from ..schema import FIELDS, BillLine, DocKind, PageReading, Status, Value
 from .backends import Backend
-from .prompts import BILL_ITEMS_LABEL, HISTORY_LABEL, LABELS, SIGNATURE_PROMPT, prompts_for
+from .prompts import (
+    BILL_ITEMS_LABEL,
+    HISTORY_LABEL,
+    KIND_PROMPT,
+    LABELS,
+    SIGNATURE_PROMPT,
+    prompts_for,
+)
 
 _DATE_FIELDS = frozenset({"admission_date", "discharge_date", "bill_date", "prescription_date"})
 _AMOUNT_FIELDS = frozenset({"total", "room_rent_per_day"})
@@ -259,6 +266,25 @@ def _gate_signature(raw: str, page_id: str) -> Value:
     if answer is None:
         return Value(text=raw.strip(), status=Status.REVIEW, page_id=page_id, reads=(raw,))
     return Value(text=answer, status=Status.ACCEPT, page_id=page_id, reads=(raw,))
+
+
+# Words in the answer to KIND_PROMPT that name each kind of claim paper.
+_KIND_WORDS: dict[DocKind, re.Pattern[str]] = {
+    DocKind.DISCHARGE_SUMMARY: re.compile(r"\bdischarge\s+summary\b", re.IGNORECASE),
+    DocKind.BILL: re.compile(r"\b(?:bill|invoice)\b", re.IGNORECASE),
+    DocKind.PRESCRIPTION: re.compile(r"\bprescription\b", re.IGNORECASE),
+}
+
+
+def parse_kind_answer(raw: str) -> DocKind | None:
+    """The one kind the answer names; None for "other", no kind, or more than one."""
+    named = [kind for kind, words in _KIND_WORDS.items() if words.search(raw)]
+    return named[0] if len(named) == 1 else None
+
+
+def classify_page(backend: Backend, image: Path) -> DocKind | None:
+    """Ask the model which claim paper the photo is; None means it is not one we check."""
+    return parse_kind_answer(backend.generate(image, KIND_PROMPT.prompt_id, KIND_PROMPT.text))
 
 
 _HISTORY_RATIO = 0.9

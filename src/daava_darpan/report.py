@@ -67,16 +67,26 @@ def _card(flag: Flag, css: str, policy: Policy, labels: dict[str, str]) -> str:
     parts.append(f'<div class="where">{escape(labels.get(flag.page_id, flag.page_id))}</div>')
     clause = next((c for c in policy.clauses.values() if c.clause_id == flag.clause_id), None)
     if clause is not None:
+        where = (
+            "in your policy wording"
+            if clause.page is None
+            else f"page {clause.page} of the wording"
+        )
         parts.append(
             f"<details><summary>Your policy: {escape(clause.title)} ({escape(clause.clause_id)},"
-            f" page {clause.page} of the wording)</summary><p>{escape(clause.text)}</p></details>"
+            f" {where})</summary><p>{escape(clause.text)}</p></details>"
         )
     parts.append("</div>")
     return "".join(parts)
 
 
-def render_report(flags: list[Flag], policy: Policy, pages: list[PageRef]) -> str:
-    """Render flags as a self-contained HTML page with no scripts."""
+def render_report(
+    flags: list[Flag], policy: Policy, pages: list[PageRef], not_checked: list[str] = ()
+) -> str:
+    """Render flags as a self-contained HTML page with no scripts.
+
+    not_checked: names of photos left out because they are not a claim paper we check.
+    """
     labels = _page_labels(pages)
     order = {p.page_id: i for i, p in enumerate(pages)}
     counts, body = [], []
@@ -90,13 +100,21 @@ def render_report(flags: list[Flag], policy: Policy, pages: list[PageRef]) -> st
         body.append(f"<h2>{heading}</h2>")
         body.extend(_card(f, css, policy, labels) for f in group_flags)
     summary = ", ".join(counts) if counts else NOTHING
+    if not_checked:
+        body.append("<h2>Not checked</h2>")
+        body.append(
+            '<div class="card info"><p class="reason">These photos do not look like a discharge'
+            " summary, a hospital bill or a prescription, so nothing on them was checked:"
+            f" {escape(', '.join(not_checked))}.</p></div>"
+        )
+    checked = f"{len(pages)} page checked" if len(pages) == 1 else f"{len(pages)} pages checked"
     return (
         '<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         f"<title>Claim paper check</title><style>{_CSS}</style></head><body>"
         "<h1>Claim paper check</h1>"
         f'<div class="meta">{escape(policy.insurer)}: {escape(policy.product)}'
-        f" ({escape(policy.uin)}), {len(pages)} pages checked</div>"
+        f" ({escape(policy.uin)}), {checked}</div>"
         f'<p class="summary">{escape(summary)}</p>'
         + "".join(body)
         + f"<footer><p>{escape(ACCURACY_NOTE)}</p><p>{LIMITS}</p><p>{PRIVACY}</p></footer>"

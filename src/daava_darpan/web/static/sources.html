@@ -96,7 +96,7 @@
         const cap = p.room_rent_limit_per_day ? `Rs ${p.room_rent_limit_per_day.toLocaleString("en-IN")} a day` : "no cap";
         facts.textContent = `Room rent ${cap} · ${p.ped_waiting_months}-month wait` + (p.declared_conditions.length ? ` · declared: ${p.declared_conditions.join(", ")}` : "");
         const ul = el("ul");
-        p.clauses.forEach((c) => { const li = el("li"); li.append(el("b", null, `${c.id} · p.${c.page}`), document.createTextNode(` ${c.title}`)); ul.append(li); });
+        p.clauses.forEach((c) => { const li = el("li"); li.append(el("b", null, `${c.id}${c.page == null ? "" : ` · p.${c.page}`}`), document.createTextNode(` ${c.title}`)); ul.append(li); });
         card.append(facts, ul);
         return card;
       }));
