@@ -20,22 +20,25 @@ Patram 1.5 (4-bit nf4) read 60 synthetic packs on a Kaggle T4: 30 rendered, each
 simulated photo copy. The run, its raw answers and the exact page images are in
 [`runs/patram-nf4`](runs/patram-nf4), and replay on a CPU gives the same numbers.
 
-| | Patram 1.5, two reads | 95% interval |
+| | Patram 1.5, two reads and a signature question | 95% interval |
 | --- | --- | --- |
-| Values read and accepted correctly | 922 of 928 (99.4%) | 98.7% to 100% |
+| Values read and accepted correctly | 928 of 928 | 99.6% to 100% |
 | Sent to review or "could not read" | 0 of 928 | |
 | Bill lines and history lines found | 328 of 328, 148 of 148 | |
-| Planted issues flagged | 60 of 66 (90.9%) | 81.6% to 95.8% |
-| Action flags that match a planted issue | 60 of 60 | |
+| Planted issues flagged | 66 of 66 | 94.5% to 100% |
+| Action flags that match a planted issue | 66 of 66 | |
 | Clean packs with any action flag | 0 of 20 | 0% to 16.1% |
-| Time per page (two reads) | 24.4 s | |
+| Time per page | 27.4 s | |
 
-All six misses are the same case: a prescription whose signature line is blank but carries the
-printed doctor's name and a "Doctor Signature" caption. Patram answered "yes" on both reads, so
-the gate accepted it; two reads catch disagreement, not a mistake made the same way twice. Every
-other issue kind was caught every time. The photo copies scored the same as the rendered pages,
-so the simulated photos are easier than real ones. With each pack's answer key in place of the
-model, the rules catch 33 of 33 planted issues (39 of 39 on held-out wording).
+The first version asked for the signature inside each read's list of fields. It missed all six
+blank signature lines that carry a printed doctor's name and a "Doctor Signature" caption:
+Patram answered "yes" on both reads, and two reads catch disagreement, not a mistake made the
+same way twice (60 of 66 issues, 922 of 928 values). The signature is now a question of its own,
+pointing at the space above the printed name; it got all 104 signature pages right, adding about
+5 seconds to a page that has one. Read A or read B alone scores the same as both on these pages.
+The photo copies scored the same as the rendered pages, so the simulated photos are easier than
+real ones. With each pack's answer key in place of the model, the rules catch 33 of 33 planted
+issues (39 of 39 on held-out wording).
 
 ## Layout
 
@@ -88,7 +91,9 @@ report from `check.py` and `/api/report` uses system fonts and loads nothing.
 ## Running Patram
 
 Each page is read twice with differently worded prompts. A value is accepted only when both reads
-agree; otherwise it is marked for review, or "could not read". Every raw model answer is saved
+agree; otherwise it is marked for review, or "could not read". Pages with a doctor's signature
+get a third, short question about the signature alone, whose plain yes or no decides that field
+(anything else goes to review). Every raw model answer is saved
 with its timing, keyed by the page image and the exact prompt text, so a run can be replayed later
 without a GPU and gives the same numbers.
 
@@ -175,8 +180,8 @@ python -m daava_darpan.check --live --quant nf4 \
 
 - English and code-mixed pages only.
 - All pages are synthetic; accuracy on real hospital paper is not measured.
-- A blank signature line under a printed doctor's name is read as signed, by both reads, so that
-  missing signature is not flagged.
+- The signature is judged by one question, not two reads; it was right on 104 of 104 synthetic
+  pages, but a single read has no second read to disagree with.
 - Simulated photos are milder than real phone photos; accuracy on real photos is not measured.
 - The policy's sum insured is assumed unchanged since inception; increases and ported
   sum-insured limits are not modelled. The 60-month moratorium protects only the sum insured

@@ -999,27 +999,28 @@
   },
   "label": "Smoke test, Patram 1.5 nf4",
   "reads": "ab",
-  "code_version": "7b39f647573b2a2e27ae2f0e2c8613c9ea59d331",
+  "code_version": "86ca687ddbeb6149843f7f8bb19bc82f3f85361f",
   "prompt_ids": [
     "bill.json.v3",
     "bill.lines.v3",
     "discharge_summary.json.v3",
     "discharge_summary.lines.v3",
     "prescription.json.v3",
-    "prescription.lines.v3"
+    "prescription.lines.v3",
+    "signature.question.v1"
   ],
   "vision_dtype": "float16",
   "unmapped_keys": [],
   "speed": {
-    "calls": 12,
-    "calls_per_page": 2,
-    "seconds_per_call_mean": 11.2,
-    "seconds_per_call_p50": 9.81,
-    "seconds_per_call_p95": 20.52,
-    "seconds_per_page": 22.4,
-    "pages_per_minute": 2.68,
+    "calls": 16,
+    "calls_per_page": 2.67,
+    "seconds_per_call_mean": 10.36,
+    "seconds_per_call_p50": 7.53,
+    "seconds_per_call_p95": 22.06,
+    "seconds_per_page": 27.66,
+    "pages_per_minute": 2.17,
     "usd_per_gpu_hour": null,
     "usd_per_1000_pages": null,
-    "model_load_seconds": 164.6
+    "model_load_seconds": 150.6
   }
 }

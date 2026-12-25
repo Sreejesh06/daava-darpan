@@ -12,21 +12,21 @@
       "n": 928
     },
     "accepted_accuracy": {
-      "value": 0.9935344827586207,
-      "lo": 0.9868421052631579,
+      "value": 1.0,
+      "lo": 1.0,
       "hi": 1.0,
       "n": 928
     },
     "system_accuracy": {
-      "value": 0.9935344827586207,
-      "lo": 0.9868421052631579,
+      "value": 1.0,
+      "lo": 1.0,
       "hi": 1.0,
       "n": 928
     },
     "wrong_among_accepted": {
-      "value": 0.00646551724137931,
+      "value": 0.0,
       "lo": 0.0,
-      "hi": 0.013157894736842105,
+      "hi": 0.0,
       "n": 928
     },
     "review_share": {
@@ -54,16 +54,16 @@
       "n": 328
     },
     "issue_recall": {
-      "value": 0.9090909090909091,
-      "lo": 0.8155127011503411,
-      "hi": 0.9576670249294885,
+      "value": 1.0,
+      "lo": 0.9449974429864586,
+      "hi": 0.9999999999999999,
       "n": 66
     },
     "flag_precision": {
       "value": 1.0,
       "lo": 1.0,
       "hi": 1.0,
-      "n": 60
+      "n": 66
     },
     "false_flag_pack_rate": {
       "value": 0.0,
@@ -97,9 +97,9 @@
         "n": 6
       },
       "missing_signature": {
-        "value": 0.0,
-        "lo": 2.7755575615628914e-17,
-        "hi": 0.3903342879021653,
+        "value": 1.0,
+        "lo": 0.6096657120978346,
+        "hi": 1.0,
         "n": 6
       },
       "missing_stamp": {
@@ -221,14 +221,14 @@
           "n": 104
         },
         "accepted_accuracy": {
-          "value": 0.9423076923076923,
-          "lo": 0.875,
+          "value": 1.0,
+          "lo": 1.0,
           "hi": 1.0,
           "n": 104
         },
         "system_accuracy": {
-          "value": 0.9423076923076923,
-          "lo": 0.875,
+          "value": 1.0,
+          "lo": 1.0,
           "hi": 1.0,
           "n": 104
         }
@@ -393,21 +393,21 @@
         "n": 464
       },
       "accepted_accuracy": {
-        "value": 0.9935344827586207,
-        "lo": 0.9868421052631579,
+        "value": 1.0,
+        "lo": 1.0,
         "hi": 1.0,
         "n": 464
       },
       "system_accuracy": {
-        "value": 0.9935344827586207,
-        "lo": 0.9868421052631579,
+        "value": 1.0,
+        "lo": 1.0,
         "hi": 1.0,
         "n": 464
       },
       "wrong_among_accepted": {
-        "value": 0.00646551724137931,
+        "value": 0.0,
         "lo": 0.0,
-        "hi": 0.013157894736842105,
+        "hi": 0.0,
         "n": 464
       },
       "review_share": {
@@ -435,16 +435,16 @@
         "n": 164
       },
       "issue_recall": {
-        "value": 0.9090909090909091,
-        "lo": 0.7642739435353026,
-        "hi": 0.9685960584754184,
+        "value": 1.0,
+        "lo": 0.895730002457548,
+        "hi": 1.0,
         "n": 33
       },
       "flag_precision": {
         "value": 1.0,
         "lo": 1.0,
         "hi": 1.0,
-        "n": 30
+        "n": 33
       },
       "false_flag_pack_rate": {
         "value": 0.0,
@@ -478,9 +478,9 @@
           "n": 3
         },
         "missing_signature": {
-          "value": 0.0,
-          "lo": 5.551115123125783e-17,
-          "hi": 0.5614970317550454,
+          "value": 1.0,
+          "lo": 0.4385029682449546,
+          "hi": 1.0,
           "n": 3
         },
         "missing_stamp": {
@@ -602,14 +602,14 @@
             "n": 52
           },
           "accepted_accuracy": {
-            "value": 0.9423076923076923,
-            "lo": 0.875,
+            "value": 1.0,
+            "lo": 1.0,
             "hi": 1.0,
             "n": 52
           },
           "system_accuracy": {
-            "value": 0.9423076923076923,
-            "lo": 0.875,
+            "value": 1.0,
+            "lo": 1.0,
             "hi": 1.0,
             "n": 52
           }
@@ -773,21 +773,21 @@
         "n": 464
       },
       "accepted_accuracy": {
-        "value": 0.9935344827586207,
-        "lo": 0.9868421052631579,
+        "value": 1.0,
+        "lo": 1.0,
         "hi": 1.0,
         "n": 464
       },
       "system_accuracy": {
-        "value": 0.9935344827586207,
-        "lo": 0.9868421052631579,
+        "value": 1.0,
+        "lo": 1.0,
         "hi": 1.0,
         "n": 464
       },
       "wrong_among_accepted": {
-        "value": 0.00646551724137931,
+        "value": 0.0,
         "lo": 0.0,
-        "hi": 0.013157894736842105,
+        "hi": 0.0,
         "n": 464
       },
       "review_share": {
@@ -815,16 +815,16 @@
         "n": 164
       },
       "issue_recall": {
-        "value": 0.9090909090909091,
-        "lo": 0.7642739435353026,
-        "hi": 0.9685960584754184,
+        "value": 1.0,
+        "lo": 0.895730002457548,
+        "hi": 1.0,
         "n": 33
       },
       "flag_precision": {
         "value": 1.0,
         "lo": 1.0,
         "hi": 1.0,
-        "n": 30
+        "n": 33
       },
       "false_flag_pack_rate": {
         "value": 0.0,
@@ -858,9 +858,9 @@
           "n": 3
         },
         "missing_signature": {
-          "value": 0.0,
-          "lo": 5.551115123125783e-17,
-          "hi": 0.5614970317550454,
+          "value": 1.0,
+          "lo": 0.4385029682449546,
+          "hi": 1.0,
           "n": 3
         },
         "missing_stamp": {
@@ -982,14 +982,14 @@
             "n": 52
           },
           "accepted_accuracy": {
-            "value": 0.9423076923076923,
-            "lo": 0.875,
+            "value": 1.0,
+            "lo": 1.0,
             "hi": 1.0,
             "n": 52
           },
           "system_accuracy": {
-            "value": 0.9423076923076923,
-            "lo": 0.875,
+            "value": 1.0,
+            "lo": 1.0,
             "hi": 1.0,
             "n": 52
           }
@@ -1146,27 +1146,28 @@
   },
   "label": "Patram 1.5 nf4, two reads",
   "reads": "ab",
-  "code_version": "7b39f647573b2a2e27ae2f0e2c8613c9ea59d331",
+  "code_version": "86ca687ddbeb6149843f7f8bb19bc82f3f85361f",
   "prompt_ids": [
     "bill.json.v3",
     "bill.lines.v3",
     "discharge_summary.json.v3",
     "discharge_summary.lines.v3",
     "prescription.json.v3",
-    "prescription.lines.v3"
+    "prescription.lines.v3",
+    "signature.question.v1"
   ],
   "vision_dtype": "float16",
   "unmapped_keys": [],
   "speed": {
-    "calls": 328,
-    "calls_per_page": 2,
-    "seconds_per_call_mean": 12.19,
-    "seconds_per_call_p50": 11.66,
-    "seconds_per_call_p95": 22.4,
-    "seconds_per_page": 24.39,
-    "pages_per_minute": 2.46,
+    "calls": 432,
+    "calls_per_page": 2.63,
+    "seconds_per_call_mean": 10.42,
+    "seconds_per_call_p50": 9.58,
+    "seconds_per_call_p95": 22.25,
+    "seconds_per_page": 27.42,
+    "pages_per_minute": 2.19,
     "usd_per_gpu_hour": null,
     "usd_per_1000_pages": null,
-    "model_load_seconds": 39.2
+    "model_load_seconds": 36.0
   }
 }
