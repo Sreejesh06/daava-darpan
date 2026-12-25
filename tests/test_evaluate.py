@@ -665,6 +665,7 @@ def test_cli_replay_live_and_replay_miss(
     class PatramBackend:
         def __init__(self, quant: str) -> None:
             self.load_seconds = 42.0
+            self.vision_dtype = "float16"
             calls.append(f"patram:{quant}")
 
     class RecordingBackend:
@@ -678,6 +679,7 @@ def test_cli_replay_live_and_replay_miss(
             self.backend = backend
             calls.append(f"reads:{reads}")
             self._inner = FakeReader({"pack_01": t})
+            self.unmapped_keys = {"zeta", "alpha"}
 
         def read(self, image: Path, kind: schema.DocKind, page_id: str) -> schema.PageReading:
             if should_miss["flag"]:
@@ -715,6 +717,7 @@ def test_cli_replay_live_and_replay_miss(
     assert metrics_json["reads"] == "ab"
     assert metrics_json["label"] == "held-out wording"
     assert "model_load_seconds" not in metrics_json["speed"]  # replay loads no model
+    assert "vision_dtype" not in metrics_json and "unmapped_keys" not in metrics_json
     assert metrics_md == captured.out
 
     # --reads a passes through to the reader and halves calls per page in the speed figures.
@@ -761,6 +764,9 @@ def test_cli_replay_live_and_replay_miss(
     assert calls == [f"store:{rec_path}:patram-nf4", "patram:nf4", "recording", "reads:ab"]
     metrics_json = json.loads((out_dir / "metrics.json").read_text(encoding="utf-8"))
     assert metrics_json["speed"]["model_load_seconds"] == 42.0
+    # The checks a live run needs before trusting its numbers travel with them.
+    assert metrics_json["vision_dtype"] == "float16"
+    assert metrics_json["unmapped_keys"] == ["alpha", "zeta"]
     assert "Model load" in (out_dir / "metrics.md").read_text(encoding="utf-8")
 
     # Replay miss exits non-zero with clear message naming image and prompt id.

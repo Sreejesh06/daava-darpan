@@ -602,6 +602,10 @@ def main(argv: list[str] | None = None) -> int:
     metrics["reads"] = args.reads
     metrics["code_version"] = args.code_version or _git_sha()
     metrics["prompt_ids"] = store.served_prompt_ids
+    if patram is not None:
+        # Written so a check can run in another process, which never has to load the model.
+        metrics["vision_dtype"] = patram.vision_dtype
+        metrics["unmapped_keys"] = sorted(reader.unmapped_keys)
     speed = speed_summary(
         store.seconds,
         args.gpu_usd_per_hour,
