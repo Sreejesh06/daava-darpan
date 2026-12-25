@@ -441,3 +441,21 @@ def test_policies_ship_inside_the_package() -> None:
 
     for uin in ("SAMPLE-HEALTH-001", "SAMPLE-HEALTH-002", "SAMPLE-HEALTH-003"):
         assert files("daava_darpan").joinpath(f"policies/{uin}.yaml").is_file()
+
+
+def test_cli_clean_share_sets_clean_pack_count_and_is_validated(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from daava_darpan.synth.__main__ import main
+
+    out_dir = tmp_path / "packs"
+    assert main(["--out", str(out_dir), "--n", "8", "--seed", "3", "--clean-share", "0.75"]) == 0
+    truths = [load_truth(p) for p in out_dir.glob("*/truth.json")]
+    assert len(truths) == 8
+    assert sum(t.clean for t in truths) == 6
+
+    for bad in ("1.5", "-0.1"):
+        with pytest.raises(SystemExit) as exc:
+            main(["--out", str(tmp_path / "bad"), "--n", "4", "--clean-share", bad])
+        assert exc.value.code == 2
+        assert "clean_share must be in [0, 1]" in capsys.readouterr().err
