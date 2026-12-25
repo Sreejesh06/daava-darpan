@@ -85,3 +85,27 @@ def test_build_writes_both_sets(tmp_path, monkeypatch):
 def test_issue_kinds_are_known():
     for issue in published.SAMPLE_ISSUES:
         assert isinstance(issue.kind, FlagKind)
+
+
+def test_fetch_names_the_client(tmp_path, monkeypatch):
+    # One publisher answers 403 to Python's default user agent.
+    seen = {}
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self):
+            return b"pdf"
+
+    def fake_urlopen(request, timeout):
+        seen["agent"] = request.get_header("User-agent")
+        return Response()
+
+    monkeypatch.setattr(published.urllib.request, "urlopen", fake_urlopen)
+    source = published.Source("https://example.invalid/b.pdf", hashlib.sha256(b"pdf").hexdigest())
+    published.fetch(source, tmp_path)
+    assert seen["agent"].startswith("daava-darpan")

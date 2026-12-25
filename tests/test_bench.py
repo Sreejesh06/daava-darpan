@@ -355,12 +355,14 @@ def test_range_get_retries_dropped_and_short_responses(monkeypatch):
 
     answers = [http.client.IncompleteRead(b"par"), b"shor", b"0123456789"]
     asked = []
+    agents = []
 
     class Response(io.BytesIO):
         headers = {"Content-Length": "100"}
 
     def fake_urlopen(request, timeout):
         asked.append(request.get_header("Range"))
+        agents.append(request.get_header("User-agent"))
         if request.get_method() == "HEAD":
             return Response(b"")
         answer = answers.pop(0)
@@ -372,6 +374,11 @@ def test_range_get_retries_dropped_and_short_responses(monkeypatch):
     monkeypatch.setattr(bench.time, "sleep", lambda s: None)
     remote = bench._HttpRange("https://example.invalid/archive.zip")
     assert remote.size == 100
+    assert (
+        all(r.startswith("bytes=") for r in asked[1:])
+        and agents
+        and all(x.startswith("daava-darpan") for x in agents)
+    )
     assert remote.get(10, 19) == b"0123456789"
     assert asked[1:] == ["bytes=10-19"] * 3
     answers[:] = [b"x"] * 4

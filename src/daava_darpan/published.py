@@ -26,6 +26,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from .bench import USER_AGENT
 from .schema import DocKind, FlagKind, PackManifest, PackTruth, PageRef, PlantedIssue, dump
 from .synth import forms
 
@@ -91,7 +92,8 @@ def fetch(source: Source, folder: Path) -> Path:
     path = folder / source.filename
     if not path.is_file():
         folder.mkdir(parents=True, exist_ok=True)
-        with urllib.request.urlopen(source.url, timeout=120) as response:
+        request = urllib.request.Request(source.url, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(request, timeout=120) as response:
             path.write_bytes(response.read())
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     if digest != source.sha256:

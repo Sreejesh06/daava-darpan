@@ -46,6 +46,8 @@ from .evaluate import _wilson
 from .normalize import normalize_date
 from .schema import FIELDS, DocKind
 
+# Downloads name the client: some servers refuse Python's default user agent.
+USER_AGENT = "daava-darpan (+https://github.com/Sreejesh06/daava-darpan)"
 FIELD_NAMES = ("date", "total")
 READ_FIELDS = {"date": "bill_date", "total": "total"}  # benchmark field -> claim-checker field
 
@@ -331,13 +333,17 @@ class _HttpRange(io.RawIOBase):
     def __init__(self, url: str) -> None:
         # The URL is kept as given: where it redirects to can be a link that expires.
         self.url, self.pos = url, 0
-        with urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=60) as r:
+        with urllib.request.urlopen(
+            urllib.request.Request(url, method="HEAD", headers={"User-Agent": USER_AGENT}),
+            timeout=60,
+        ) as r:
             self.size = int(r.headers["Content-Length"])
 
     def get(self, start: int, end: int, tries: int = 4) -> bytes:
         """Bytes start..end inclusive, retried when the server drops or shortens a response."""
         end = min(end, self.size - 1)
-        request = urllib.request.Request(self.url, headers={"Range": f"bytes={start}-{end}"})
+        headers = {"Range": f"bytes={start}-{end}", "User-Agent": USER_AGENT}
+        request = urllib.request.Request(self.url, headers=headers)
         for attempt in range(tries):
             try:
                 with urllib.request.urlopen(request, timeout=300) as r:
