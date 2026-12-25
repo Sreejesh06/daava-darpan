@@ -1,0 +1,81 @@
+{
+  "pack_id": "pack_025",
+  "condition": "render",
+  "pages": {
+    "p1_discharge_summary": {
+      "patient_name": "Aarav Sample",
+      "admission_date": "16/07/2024",
+      "discharge_date": "18/07/2024",
+      "diagnosis": "Acute Exacerbation of COPD",
+      "onset": "since 2019",
+      "hospital_stamp": "yes",
+      "doctor_signature": "yes"
+    },
+    "p2_bill": {
+      "bill_date": "18/07/2024",
+      "admission_date": "16/07/2024",
+      "discharge_date": "18/07/2024",
+      "total": "38400",
+      "room_rent_per_day": "4000",
+      "room_days": "2",
+      "hospital_stamp": "no"
+    },
+    "p3_prescription": {
+      "prescription_date": "18/07/2024",
+      "doctor_signature": "yes"
+    }
+  },
+  "history_lines": {
+    "p1_discharge_summary": [
+      "Age 62 yrs, no regular medication.",
+      "No k/c/o thyroid disorder."
+    ],
+    "p2_bill": [],
+    "p3_prescription": []
+  },
+  "issues": [
+    {
+      "kind": "missing_stamp",
+      "page_id": "p2_bill",
+      "field": "hospital_stamp"
+    },
+    {
+      "kind": "onset_before_policy",
+      "page_id": "p1_discharge_summary",
+      "field": "onset"
+    },
+    {
+      "kind": "bill_total_mismatch",
+      "page_id": "p2_bill",
+      "field": "total"
+    }
+  ],
+  "bill_lines": {
+    "p2_bill": [
+      [
+        "Room Charges (Semi-Private, 2 days @ ₹ 4,000/day)",
+        "8000"
+      ],
+      [
+        "Pharmacy & Surgical Supplies",
+        "7400"
+      ],
+      [
+        "Nursing & Ward Care Charges",
+        "3000"
+      ],
+      [
+        "Procedure & Consumables Charges",
+        "16500"
+      ],
+      [
+        "Doctor Consultation & Inpatient Visits",
+        "3500"
+      ],
+      [
+        "Ultrasound Whole Abdomen",
+        "3500"
+      ]
+    ]
+  }
+}

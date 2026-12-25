@@ -1,0 +1,72 @@
+{
+  "pack_id": "pack_014_photo",
+  "condition": "simulated_photo",
+  "pages": {
+    "p1_discharge_summary": {
+      "patient_name": "Kabir Example",
+      "admission_date": "06/05/2026",
+      "discharge_date": "11/05/2026",
+      "diagnosis": "Enteric Fever with High-Grade Fever",
+      "onset": "10 days",
+      "hospital_stamp": "no",
+      "doctor_signature": "yes"
+    },
+    "p2_bill": {
+      "bill_date": "11/05/2026",
+      "admission_date": "05/05/2026",
+      "discharge_date": "11/05/2026",
+      "total": "41500",
+      "room_rent_per_day": "4000",
+      "room_days": "5",
+      "hospital_stamp": "yes"
+    }
+  },
+  "history_lines": {
+    "p1_discharge_summary": [
+      "N/K/C/O DM/HTN.",
+      "No prior surgeries."
+    ],
+    "p2_bill": []
+  },
+  "issues": [
+    {
+      "kind": "missing_stamp",
+      "page_id": "p1_discharge_summary",
+      "field": "hospital_stamp"
+    },
+    {
+      "kind": "date_mismatch",
+      "page_id": "p2_bill",
+      "field": "admission_date"
+    },
+    {
+      "kind": "bill_total_mismatch",
+      "page_id": "p2_bill",
+      "field": "total"
+    }
+  ],
+  "bill_lines": {
+    "p2_bill": [
+      [
+        "Room Charges (Semi-Private, 5 days @ ₹ 4,000/day)",
+        "20000"
+      ],
+      [
+        "Doctor Consultation & Inpatient Visits",
+        "6000"
+      ],
+      [
+        "Procedure & Consumables Charges",
+        "12000"
+      ],
+      [
+        "Pharmacy & Surgical Supplies",
+        "5800"
+      ],
+      [
+        "Ultrasound Whole Abdomen",
+        "3500"
+      ]
+    ]
+  }
+}

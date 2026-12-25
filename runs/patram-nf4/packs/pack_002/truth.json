@@ -1,0 +1,67 @@
+{
+  "pack_id": "pack_002",
+  "condition": "render",
+  "pages": {
+    "p1_discharge_summary": {
+      "patient_name": "Divya Fiction",
+      "admission_date": "01/09/2025",
+      "discharge_date": "06/09/2025",
+      "diagnosis": "Enteric Fever with High-Grade Fever",
+      "onset": "5 days",
+      "hospital_stamp": "yes",
+      "doctor_signature": "yes"
+    },
+    "p2_bill": {
+      "bill_date": "06/09/2025",
+      "admission_date": "01/09/2025",
+      "discharge_date": "06/09/2025",
+      "total": "65300",
+      "room_rent_per_day": "7500",
+      "room_days": "5",
+      "hospital_stamp": "yes"
+    },
+    "p3_prescription": {
+      "prescription_date": "06/09/2025",
+      "doctor_signature": "yes"
+    }
+  },
+  "history_lines": {
+    "p1_discharge_summary": [
+      "Nil significant past medical history.",
+      "Non-smoker, no regular medication."
+    ],
+    "p2_bill": [],
+    "p3_prescription": []
+  },
+  "issues": [
+    {
+      "kind": "room_rent_over_limit",
+      "page_id": "p2_bill",
+      "field": "room_rent_per_day"
+    }
+  ],
+  "bill_lines": {
+    "p2_bill": [
+      [
+        "Room Charges (Semi-Private, 5 days @ ₹ 7,500/day)",
+        "37500"
+      ],
+      [
+        "Procedure & Consumables Charges",
+        "12000"
+      ],
+      [
+        "IV Antibiotics & Therapeutic Medications",
+        "10500"
+      ],
+      [
+        "Doctor Consultation & Inpatient Visits",
+        "3500"
+      ],
+      [
+        "Complete Blood Count & Biochemical Panel",
+        "1800"
+      ]
+    ]
+  }
+}
