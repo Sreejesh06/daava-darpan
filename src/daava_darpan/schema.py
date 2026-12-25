@@ -74,7 +74,7 @@ class PageReading:
 class Clause:
     clause_id: str  # as printed in the policy wording, e.g. "Excl04"
     title: str
-    page: int  # page of the public policy wording PDF
+    page: int | None  # page of the public policy wording PDF; None when not known
     text: str  # short excerpt shown next to a flag
 
 

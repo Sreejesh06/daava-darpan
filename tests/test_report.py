@@ -92,3 +92,23 @@ def test_bare_yes_no_evidence_is_not_shown_as_paper_text():
     flag = _flag(FlagKind.MISSING_SIGNATURE, Group.ASK_HOSPITAL, evidence="no")
     html = render_report([flag], POLICY, PAGES)
     assert "On the paper" not in html
+
+
+def test_clause_without_a_page_points_to_the_wording(tmp_path):
+    from daava_darpan.policy import load_policy
+
+    path = tmp_path / "mine.yaml"
+    path.write_text("insurer: Mine\nstart_date: 01/04/2023\nped_waiting_months: 36\n", "utf-8")
+    policy = load_policy(path)
+    flag = Flag(
+        FlagKind.INVESTIGATION_ONLY,
+        Group.ASK_HOSPITAL,
+        "p1",
+        "bill_lines",
+        "",
+        "Tests only.",
+        clause_id="Excl04",
+    )
+    html = render_report([flag], policy, [PageRef("p1", DocKind.BILL, "b.jpg")])
+    assert "Excl04, in your policy wording" in html
+    assert "page None" not in html

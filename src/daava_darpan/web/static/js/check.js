@@ -146,7 +146,7 @@
       f.evidence ? h("p", { class: "evidence" }, "On the paper: ", h("q", {}, f.evidence)) : null,
       h("p", { class: "where" }, f.page_label),
       f.clause
-        ? h("details", {}, h("summary", {}, `Your policy: ${f.clause.title} (${f.clause.id}, page ${f.clause.page} of the wording)`),
+        ? h("details", {}, h("summary", {}, `Your policy: ${f.clause.title} (${f.clause.id}, ${f.clause.page == null ? "in your policy wording" : `page ${f.clause.page} of the wording`})`),
             h("p", {}, f.clause.text))
         : null,
     );
@@ -200,7 +200,7 @@
           h("dt", {}, "Room rent cap"), h("dd", {}, money(p.room_rent_limit_per_day)),
           h("dt", {}, "Waiting period"), h("dd", {}, `${p.ped_waiting_months} months for pre-existing diseases`),
           h("dt", {}, "Declared"), h("dd", {}, p.declared_conditions.length ? p.declared_conditions.join(", ") : "Nothing declared"))),
-      ...p.clauses.map((c) => h("div", { class: "source" }, h("h3", {}, c.title), h("span", { class: "ref" }, `${c.id} · page ${c.page} of the wording`),
+      ...p.clauses.map((c) => h("div", { class: "source" }, h("h3", {}, c.title), h("span", { class: "ref" }, `${c.id} · ${c.page == null ? "in your policy wording" : `page ${c.page} of the wording`}`),
         h("blockquote", {}, c.text))),
     ];
   }

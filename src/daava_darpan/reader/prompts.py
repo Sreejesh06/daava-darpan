@@ -52,6 +52,16 @@ SIGNATURE_PROMPT = PromptSpec(
 )
 
 
+# Asked once per photo when the family does not say which paper it is.
+KIND_PROMPT = PromptSpec(
+    prompt_id="page.kind.v1",
+    text=(
+        "What kind of document is this page? Answer with exactly one of: discharge summary,"
+        " hospital bill, prescription, other."
+    ),
+)
+
+
 def _labels(kind: DocKind) -> list[str]:
     labels = [LABELS[name] for name in FIELDS[kind]]
     if kind is DocKind.DISCHARGE_SUMMARY:

@@ -184,20 +184,31 @@ for information. Each card shows the reason, the text it came from, the page, an
 
 ### Check your own papers
 
-`check` reads photos of one hospital stay and writes the family report, with no pack.json needed.
+The quickest way: open `notebooks/check_your_papers.ipynb` on Kaggle or Colab with a free T4 GPU
+and a Hugging Face token (see its first cell). Add photos of one hospital stay, type your policy
+schedule, and Run all; the report appears in the notebook. With no photos it checks a synthetic
+sample family, so you can see a report first.
+
+`check` is the command behind it. It reads photos of one hospital stay and writes the family
+report, with no pack.json needed.
 
 ```bash
 # Read with Patram on a GPU and save what it read (pip install ".[live]")
 python -m daava_darpan.check --live --quant nf4 \
-  --photos summary.jpg bill.jpg prescription.jpg --kinds summary,bill,prescription \
+  --photos summary.jpg bill.jpg prescription.jpg \
   --policy SAMPLE-HEALTH-001 --recordings recordings/family.jsonl --out report.html
 
 # Replay the same photos later, no GPU: drop --live and --quant
 ```
 
 - `--photos`: page images, in order; they become p1, p2 ... and the report says "Bill, page 2".
-- `--kinds`: one per photo: `discharge_summary` (or `summary`), `bill`, `prescription`.
-- `--policy`: a shipped policy id or the path to a policy YAML.
+- `--kinds`: one per photo: `discharge_summary` (or `summary`), `bill`, `prescription`. Leave it
+  out and Patram is asked which paper each photo is (one short question per photo, recorded like
+  every other answer); photos that are none of the three are named in the report and not checked.
+- `--policy`: a shipped policy id or the path to a policy YAML. The YAML may hold only the
+  schedule (`insurer`, `start_date`, `ped_waiting_months`, and optionally
+  `room_rent_limit_per_day`, `first_inception_date`, `declared_conditions`); flags then cite the
+  standard clauses (Excl01, Excl04, the moratorium, room rent) without a page number.
 - `--recordings`: with `--live`, raw outputs are added here; without it, pages are replayed from
   it. Recordings match photos by their exact bytes, so a re-saved photo must be read again.
 
