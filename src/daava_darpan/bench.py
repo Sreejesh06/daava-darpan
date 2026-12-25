@@ -163,7 +163,8 @@ def fetch(dataset: str, out: Path) -> int:
     out.mkdir(parents=True, exist_ok=True)
     with open(out / "labels.jsonl", "w", encoding="utf-8") as fh:
         for i, row in enumerate(rows):
-            data = row["image"]["bytes"]
+            # Parquet sets keep the bytes; image-folder sets give the cached file's path instead.
+            data = row["image"]["bytes"] or Path(row["image"]["path"]).read_bytes()
             ext = ".png" if data[:4] == b"\x89PNG" else ".jpg"
             name = f"{dataset}_{i:04d}{ext}"
             (out / name).write_bytes(data)

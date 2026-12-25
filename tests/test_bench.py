@@ -176,6 +176,8 @@ def test_fetch_writes_stored_bytes_and_labels_at_the_pinned_revision(tmp_path, m
 
     asked = {}
     png, jpg = b"\x89PNG\r\n\x1a\nrest", b"\xff\xd8\xff\xe0rest"
+    cached = tmp_path / "hub-cache.jpg"  # image-folder sets give a path, not bytes
+    cached.write_bytes(jpg)
 
     class Rows(list):
         def cast_column(self, name, feature):
@@ -188,7 +190,7 @@ def test_fetch_writes_stored_bytes_and_labels_at_the_pinned_revision(tmp_path, m
         return Rows(
             [
                 {"image": {"bytes": png}, "ground_truth": json.dumps(truth)},
-                {"image": {"bytes": jpg}, "ground_truth": json.dumps({"gt_parse": {}})},
+                {"image": {"bytes": None, "path": str(cached)}, "ground_truth": '{"gt_parse": {}}'},
             ]
         )
 
@@ -197,12 +199,13 @@ def test_fetch_writes_stored_bytes_and_labels_at_the_pinned_revision(tmp_path, m
     fake.Image = lambda decode=True: types.SimpleNamespace(decode=decode)
     monkeypatch.setitem(sys.modules, "datasets", fake)
 
-    assert bench.fetch("cord", tmp_path) == 2
+    out = tmp_path / "out"
+    assert bench.fetch("cord", out) == 2
     source = bench.SOURCES["cord"]
     assert asked == {"load": (source.repo, "test", source.revision), "cast": ("image", False)}
-    assert (tmp_path / "cord_0000.png").read_bytes() == png
-    assert (tmp_path / "cord_0001.jpg").read_bytes() == jpg
-    assert bench.load_labels(tmp_path) == [
+    assert (out / "cord_0000.png").read_bytes() == png
+    assert (out / "cord_0001.jpg").read_bytes() == jpg
+    assert bench.load_labels(out) == [
         {"id": "cord_0000.png", "image": "cord_0000.png", "dataset": "cord", "total": "60.000"},
         {"id": "cord_0001.jpg", "image": "cord_0001.jpg", "dataset": "cord"},
     ]
