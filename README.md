@@ -27,6 +27,7 @@ src/daava_darpan/
   pipeline.py   pack in, flags out
   report.py     one static HTML page per pack: what to ask, whom, and why
   check.py      photos of one hospital stay in, family report out
+  web/          web app: landing, sample families, photo check and report (standard library)
   normalize.py  dates and rupee amounts, shared by the reader and the evaluator
   evaluate.py   scores a run against ground truth, with 95% intervals
   speed.py      latency, pages per minute and cost per 1000 pages from recorded timings
@@ -40,6 +41,24 @@ uv sync
 uv run pytest -q
 uv run ruff check .
 ```
+
+## Web app
+
+```
+uv run python -m daava_darpan.web            # http://127.0.0.1:8765
+```
+
+The home page explains the check for a family at the discharge counter, and `/check` opens it on
+any of the 30 sample families. They are synthetic packs generated on first start with the same
+seed and count as the GPU run (`--n 30 --seed 7`). With no recordings, their pages are read from
+each pack's answer key, and every report says so. Add `--recordings recordings/patram.jsonl` to
+replay the recorded Patram reads through the two-read gate instead; the "How each value was read"
+tab then shows both raw reads and the gate's mark for every value. Reading a visitor's own photos
+needs `--live --recordings FILE.jsonl` on a GPU machine. Without it the app says so and reads
+nothing.
+
+The pages need no build step and no new dependency. Fonts load from Google Fonts; the one-page
+report from `check.py` and `/api/report` uses system fonts and loads nothing.
 
 ## Running Patram
 

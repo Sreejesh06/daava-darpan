@@ -30,15 +30,28 @@ NOTHING = (
     " paid; the insurer still decides."
 )
 
+# Same look as the web app, with system fonts only: the file opens offline and loads nothing.
 _CSS = """
-body{font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:640px;padding:16px;color:#1d1d1f}
-h1{font-size:1.3em;margin:0 0 4px}h2{font-size:1.05em;margin:24px 0 8px}
-.meta,.where,footer{color:#555;font-size:.9em}.summary{font-weight:600;margin:12px 0}
-.card{border:1px solid #ddd;border-left:6px solid #999;border-radius:8px;padding:10px 12px;
-margin:8px 0}.ask{border-left-color:#c0392b}.check{border-left-color:#d68910}
-.look{border-left-color:#2e86c1}.info{border-left-color:#7f8c8d}
-.reason{margin:0 0 6px}q{font-style:italic}details{margin-top:6px;font-size:.9em}
-footer{border-top:1px solid #ddd;margin-top:24px;padding-top:8px}
+body{font:16px/1.55 "Hanken Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;margin:0 auto;
+max-width:660px;padding:20px 16px 32px;color:#16171a;background:#f4f4f1;
+background-image:linear-gradient(rgba(43,75,214,.07) 1px,transparent 1px),
+linear-gradient(90deg,rgba(43,75,214,.07) 1px,transparent 1px);background-size:28px 28px}
+h1{font-size:1.55em;font-weight:500;letter-spacing:-.03em;line-height:1.15;margin:8px 0 6px}
+h2{font-size:1.05em;font-weight:500;letter-spacing:-.01em;margin:26px 0 10px}
+.meta,.where,footer,.summary{font-family:ui-monospace,"SFMono-Regular",Menlo,monospace}
+.meta,.where,footer{color:#5b5e66;font-size:.76em}
+.summary{font-size:.82em;font-weight:500;margin:14px 0;padding:10px 12px;background:#fff;
+border:1px solid rgba(22,23,26,.12)}
+.card{background:#fff;border:1px solid rgba(22,23,26,.12);border-left:4px solid #5b6b70;
+padding:12px 14px;margin:0 0 10px;
+box-shadow:0 1px 0 rgba(22,23,26,.06),3px 5px 0 rgba(22,23,26,.12)}
+.ask{border-left-color:#b8323a}.check{border-left-color:#a86a12}
+.look{border-left-color:#2b4bd6}.info{border-left-color:#5b6b70}
+.reason{margin:0 0 6px}q{background:#fbf2e2;padding:0 3px}
+details{margin-top:8px;font-size:.9em;border-top:1px dashed rgba(22,23,26,.12);padding-top:6px}
+summary{color:#0c4a5a;cursor:pointer}details p{font-family:Georgia,serif;font-style:italic}
+footer{border-top:1px dashed rgba(22,23,26,.22);margin-top:26px;padding-top:10px}
+@media print{body{background:#fff}.card{box-shadow:none}}
 """
 
 
