@@ -26,6 +26,7 @@ src/daava_darpan/
   policies/     one YAML per policy UIN, shipped with the package
   pipeline.py   pack in, flags out
   report.py     one static HTML page per pack: what to ask, whom, and why
+  check.py      photos of one hospital stay in, family report out
   normalize.py  dates and rupee amounts, shared by the reader and the evaluator
   evaluate.py   scores a run against ground truth, with 95% intervals
   speed.py      latency, pages per minute and cost per 1000 pages from recorded timings
@@ -67,7 +68,8 @@ uv run python -m daava_darpan.evaluate --packs packs --recordings recordings/pat
 Replaying recordings made with other prompt versions stops with an error that names both sets of
 prompt ids. Other options: `--reads a|b` (one read), `--policies DIR` (policy YAML directory, every
 pack's policy is loaded before the model), `--label TEXT` (heading in `metrics.md`, for example
-"held-out wording" or, for a run on ground-truth readings, "rules on ground truth (sanity check)").
+"held-out wording"). `--oracle` runs the rules on each pack's answer key instead of model reads:
+the ceiling a perfect reader could reach, to compare with one read (`--reads a`) and two reads.
 
 ### Metrics
 
@@ -88,6 +90,10 @@ Field metrics count the scalar fields in the ground truth:
 - Speed: seconds per model call, pages per minute, model load time on live runs, and cost per
   1000 pages given a GPU price. Only the calls this run served are counted.
 
+`per_field` in `metrics.json` (and a table in `metrics.md`) gives `coverage`, `accepted_accuracy`
+and `system_accuracy` for each scalar field. One read and two reads are not comparable on
+`coverage`; compare them on `wrong_among_accepted` and `issue_recall`.
+
 Intervals are 95%: Wilson score intervals for issue recall and the clean-pack rates, and a
 bootstrap that resamples whole packs for the rest.
 
@@ -101,6 +107,25 @@ uv run python -m daava_darpan.report --pack data/packs/pack_001 \
 One self-contained page with no scripts, readable on a phone. Flags are grouped by when the family
 has to act: ask the hospital before leaving, check before filing, look at the paper yourself, and
 for information. Each card shows the reason, the text it came from, the page, and the policy clause.
+
+### Check your own papers
+
+`check` reads photos of one hospital stay and writes the family report, with no pack.json needed.
+
+```bash
+# Read with Patram on a GPU and save what it read (pip install ".[live]")
+python -m daava_darpan.check --live --quant nf4 \
+  --photos summary.jpg bill.jpg prescription.jpg --kinds summary,bill,prescription \
+  --policy SAMPLE-HEALTH-001 --recordings recordings/family.jsonl --out report.html
+
+# Replay the same photos later, no GPU: drop --live and --quant
+```
+
+- `--photos`: page images, in order; they become p1, p2 ... and the report says "Bill, page 2".
+- `--kinds`: one per photo: `discharge_summary` (or `summary`), `bill`, `prescription`.
+- `--policy`: a shipped policy id or the path to a policy YAML.
+- `--recordings`: with `--live`, raw outputs are added here; without it, pages are replayed from
+  it. Recordings match photos by their exact bytes, so a re-saved photo must be read again.
 
 ### Limits
 
@@ -126,7 +151,9 @@ for information. Each card shows the reason, the text it came from, the page, an
 
 Held-out wording, which no rule is tuned on, is generated with
 `uv run python -m daava_darpan.synth --out data/packs_heldout --heldout` and reported as a
-separate condition.
+separate condition. `--clean-share` sets the share of packs with no planted issue (default 1/3);
+more clean packs tighten the false-flag interval (0 false flags in 100 clean packs bounds the rate
+at about 3.7%, against 27.8% for 10).
 
 ## Data
 
