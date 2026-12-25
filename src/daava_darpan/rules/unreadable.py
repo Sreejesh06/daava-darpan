@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ..schema import DocKind, Flag, FlagKind, Group, PageReading, Policy, Status, Value
+from .bill import bill_runs
 from .history import parse_onset
 from .values import certain
 
@@ -111,8 +112,44 @@ def _bill_line_flag(
     return None
 
 
-def _page_items(page: PageReading) -> list[Flag]:
-    items = [_field_flag(page, name, val) for name, val in page.fields.items()]
+def _not_on_this_page(readings: list[PageReading]) -> set[tuple[str, str]]:
+    """(page_id, field) pairs whose abstention on a multi-page bill is not worth asking about.
+
+    A long bill prints its header on the first page and its total on the last, so a value missing
+    from one page is expected when another page of the same bill has it. A value missing from
+    every page is asked about once, on the first page; a total is not asked about on the pages
+    before the one that shows it.
+    """
+    skip: set[tuple[str, str]] = set()
+    for run in bill_runs(readings):
+        if len(run) < 2:
+            continue
+        for name in {name for page in run for name in page.fields}:
+            missing = [
+                page
+                for page in run
+                if page.fields.get(name) is not None and page.fields[name].status is Status.ABSTAIN
+            ]
+            if name == "total" and run[-1].fields.get("total") is not None:
+                closed = run[-1].fields["total"].status is not Status.ABSTAIN
+                if closed:
+                    skip.update((page.page_id, name) for page in missing)
+                    continue
+            read = any(
+                page.fields.get(name) is not None and page.fields[name].status is Status.ACCEPT
+                for page in run
+            )
+            keep = [] if read else missing[:1]
+            skip.update((page.page_id, name) for page in missing if page not in keep)
+    return skip
+
+
+def _page_items(page: PageReading, skip: set[tuple[str, str]] = frozenset()) -> list[Flag]:
+    items = [
+        _field_flag(page, name, val)
+        for name, val in page.fields.items()
+        if (page.page_id, name) not in skip
+    ]
     items += [_history_flag(page, line) for line in page.history_lines]
     items += [
         _bill_line_flag(page, line.description, line.description_status, line.amount)
@@ -136,8 +173,9 @@ def _blurry_page(page: PageReading, number: int, items: list[Flag]) -> Flag:
 def check_unreadable(readings: list[PageReading], policy: Policy) -> list[Flag]:
     """Ask for a check of every value a rule could not use; one card for a blurry page."""
     flags: list[Flag] = []
+    skip = _not_on_this_page(readings)
     for number, page in enumerate(readings, start=1):
-        items = _page_items(page)
+        items = _page_items(page, skip)
         if len(items) >= BLURRY_PAGE_ITEMS:
             flags.append(_blurry_page(page, number, items))
         else:

@@ -1167,3 +1167,63 @@ def test_page_with_a_disputed_total_is_not_merged_into_the_next_bill() -> None:
     )
     pharmacy = _bill_page("b2", "1200", [("Tab. Cefixime", "700"), ("ORS", "500")])
     assert check_bill_total([disputed, pharmacy], _policy()) == []
+
+
+def _full_bill_page(
+    page_id: str, total: Value, lines: list[tuple[str, str]], **heads: Value
+) -> PageReading:
+    fields = (
+        {
+            "bill_date": _val("20/07/2026", page_id),
+            "admission_date": _val("17/07/2026", page_id),
+            "discharge_date": _val("20/07/2026", page_id),
+            "room_rent_per_day": _val("3500", page_id),
+            "room_days": _val("3", page_id),
+            "hospital_stamp": _val("yes", page_id),
+        }
+        | heads
+        | {"total": total}
+    )
+    return PageReading(
+        page_id=page_id,
+        kind=DocKind.BILL,
+        fields=fields,
+        bill_lines=[BillLine(desc, _val(amount, page_id)) for desc, amount in lines],
+    )
+
+
+def test_correct_two_page_bill_raises_no_flag_at_all() -> None:
+    first = _full_bill_page("b1", _abstain("b1"), [("Room charges", "10500"), ("Pharmacy", "8200")])
+    # The second page carries only items and the grand total, as long bills do.
+    last = _full_bill_page(
+        "b2",
+        _val("24700", "b2"),
+        [("Lab tests", "6000")],
+        bill_date=_abstain("b2"),
+        admission_date=_abstain("b2"),
+        discharge_date=_abstain("b2"),
+        room_rent_per_day=_abstain("b2"),
+        room_days=_abstain("b2"),
+        hospital_stamp=_abstain("b2"),
+    )
+    assert check_pack([first, last], _policy()) == []
+
+
+def test_value_missing_from_every_page_of_a_bill_is_still_asked_about() -> None:
+    first = _full_bill_page(
+        "b1", _abstain("b1"), [("Room charges", "10500")], room_rent_per_day=_abstain("b1")
+    )
+    last = _full_bill_page(
+        "b2", _val("16500", "b2"), [("Pharmacy", "6000")], room_rent_per_day=_abstain("b2")
+    )
+    flags = check_pack([first, last], _policy())
+    assert [(f.page_id, f.field) for f in flags] == [("b1", "room_rent_per_day")]
+
+
+def test_treatment_on_another_bill_page_is_not_tests_only() -> None:
+    first = _full_bill_page("b1", _abstain("b1"), [("Room charges", "10500"), ("Pharmacy", "8200")])
+    last = _full_bill_page("b2", _val("24700", "b2"), [("Lab tests", "6000")])
+    assert check_investigation_only([first, last], _policy()) == []
+    tests_only = _full_bill_page("b1", _val("16500", "b1"), [("Room", "10500"), ("CBC", "6000")])
+    [flag] = check_investigation_only([tests_only], _policy())
+    assert flag.page_id == "b1"

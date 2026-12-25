@@ -62,15 +62,15 @@ _DEDUCTION_RE = re.compile(
 )
 
 
-def _bill_groups(readings: list[PageReading]) -> list[list[PageReading]]:
-    """Bill pages in photo order, each run ending at a page with a readable total.
+def bill_runs(readings: list[PageReading]) -> list[list[PageReading]]:
+    """Bill pages in photo order, split into one run per bill.
 
     A long bill prints its items over several pages and the grand total on the last one, so a page
     with no total (the reader abstained) joins the next page that shows one. A page that shows a
-    total closes its run even when that total cannot be parsed; such a run is not checked. Pages
-    after the last total form no run: with nothing to compare against, they are not checked.
+    total closes its run, even when that total cannot be parsed. Pages after the last total form a
+    final run of their own.
     """
-    groups: list[list[PageReading]] = []
+    runs: list[list[PageReading]] = []
     pending: list[PageReading] = []
     for page in readings:
         if page.kind is not DocKind.BILL:
@@ -78,9 +78,11 @@ def _bill_groups(readings: list[PageReading]) -> list[list[PageReading]]:
         pending.append(page)
         total = page.fields.get("total")
         if total is not None and total.status is not Status.ABSTAIN:
-            groups.append(pending)
+            runs.append(pending)
             pending = []
-    return groups
+    if pending:
+        runs.append(pending)
+    return runs
 
 
 def check_bill_total(readings: list[PageReading], policy: Policy) -> list[Flag]:
@@ -93,7 +95,7 @@ def check_bill_total(readings: list[PageReading], policy: Policy) -> list[Flag]:
     lines.
     """
     flags: list[Flag] = []
-    for group in _bill_groups(readings):
+    for group in bill_runs(readings):
         last = group[-1]
         items = [line for page in group for line in _items(page)]
         if not items:
@@ -181,33 +183,35 @@ def check_room_rent(readings: list[PageReading], policy: Policy) -> list[Flag]:
 
 
 def check_investigation_only(readings: list[PageReading], policy: Policy) -> list[Flag]:
-    """Flag bills containing only diagnostic or stay charges with no treatment."""
-    flags: list[Flag] = []
-    cid = _clause_id(policy, "investigation_only")
-    for page in readings:
-        items = _items(page)
-        if page.kind is not DocKind.BILL or not items:
-            continue
-        if any(line.description_status is not Status.ACCEPT for line in items):
-            continue  # a misread item name could hide treatment; unreadable.py asks for a check
-        descriptions = [line.description for line in items]
-        all_diag_or_stay = all(_DIAGNOSTIC_OR_STAY_RE.search(d) for d in descriptions)
-        any_treatment = any(_TREATMENT_RE.search(d) for d in descriptions)
-        if all_diag_or_stay and not any_treatment:
-            flags.append(
-                Flag(
-                    kind=FlagKind.INVESTIGATION_ONLY,
-                    group=Group.MISMATCH,
-                    page_id=page.page_id,
-                    field="bill_lines",
-                    evidence=", ".join(descriptions),
-                    reason=(
-                        "This bill shows only tests and room charges. Insurers can refuse"
-                        " claims for admissions mainly for tests (standard exclusion Excl04)."
-                        " If treatment was given, ask the doctor to write in the summary what it"
-                        " was and why admission was needed."
-                    ),
-                    clause_id=cid,
-                )
-            )
-    return flags
+    """Flag a stay whose bills, taken together, hold only diagnostic or stay charges.
+
+    All bill pages count together: treatment printed on another page, or on a separate bill for
+    the same stay, means the admission was not for tests only.
+    """
+    pages = [page for page in readings if page.kind is DocKind.BILL and _items(page)]
+    items = [line for page in pages for line in _items(page)]
+    if not items:
+        return []
+    if any(line.description_status is not Status.ACCEPT for line in items):
+        return []  # a misread item name could hide treatment; unreadable.py asks for a check
+    descriptions = [line.description for line in items]
+    all_diag_or_stay = all(_DIAGNOSTIC_OR_STAY_RE.search(d) for d in descriptions)
+    any_treatment = any(_TREATMENT_RE.search(d) for d in descriptions)
+    if not all_diag_or_stay or any_treatment:
+        return []
+    return [
+        Flag(
+            kind=FlagKind.INVESTIGATION_ONLY,
+            group=Group.MISMATCH,
+            page_id=pages[0].page_id,
+            field="bill_lines",
+            evidence=", ".join(descriptions),
+            reason=(
+                "This bill shows only tests and room charges. Insurers can refuse"
+                " claims for admissions mainly for tests (standard exclusion Excl04)."
+                " If treatment was given, ask the doctor to write in the summary what it"
+                " was and why admission was needed."
+            ),
+            clause_id=_clause_id(policy, "investigation_only"),
+        )
+    ]
