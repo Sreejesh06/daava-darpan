@@ -919,3 +919,77 @@ def test_prompt_version_guard_names_both_sets_of_ids(
     assert "recordings were made with prompt ids" in err
     assert "this code uses" in err
     assert "Replay miss" not in err
+
+
+def test_per_field_accuracy_drops_only_for_the_corrupted_field(tmp_path: Path) -> None:
+    from test_end_to_end import _write_oracle_recordings
+
+    from daava_darpan.reader import GatedReader, RecordingStore, ReplayBackend
+    from daava_darpan.synth import generate
+
+    packs = tmp_path / "packs"
+    generate(packs, n=6, seed=7)
+    store = RecordingStore(tmp_path / "oracle.jsonl")
+    _write_oracle_recordings(packs, store)
+    per_field = ev.evaluate(packs, GatedReader(ReplayBackend(store)), n_boot=50)["overall"][
+        "per_field"
+    ]
+    assert set(per_field) == ev.SCALAR_FIELDS
+    for row in per_field.values():
+        assert row["n"] > 0
+        for key in ("coverage", "accepted_accuracy", "system_accuracy"):
+            assert row[key]["value"] == 1.0
+
+    # Record every patient name wrongly in both reads, so the gate accepts the wrong name.
+    truth_paths = sorted(packs.glob("*/truth.json"))
+    originals = {p: p.read_text(encoding="utf-8") for p in truth_paths}
+    for path in truth_paths:
+        truth = schema.load_truth(path)
+        for fields in truth.pages.values():
+            if "patient_name" in fields:
+                fields["patient_name"] = "Wrong Name Entirely"
+        schema.dump(truth, path)
+    bad_store = RecordingStore(tmp_path / "corrupt.jsonl")
+    _write_oracle_recordings(packs, bad_store)
+    for path, text in originals.items():
+        path.write_text(text, encoding="utf-8")
+
+    metrics = ev.evaluate(packs, GatedReader(ReplayBackend(bad_store)), n_boot=50)
+    per_field = metrics["overall"]["per_field"]
+    assert per_field["patient_name"]["coverage"]["value"] == 1.0
+    assert per_field["patient_name"]["accepted_accuracy"]["value"] == 0.0
+    assert per_field["patient_name"]["system_accuracy"]["value"] == 0.0
+    for name, row in per_field.items():
+        if name != "patient_name":
+            assert row["accepted_accuracy"]["value"] == 1.0, name
+            assert row["system_accuracy"]["value"] == 1.0, name
+
+    table = ev.format_markdown(metrics)
+    assert "| Field | n | coverage | accepted_accuracy | system_accuracy |" in table
+    assert "| patient_name | 6 | 100.0%" in table
+    assert "compare them on `wrong_among_accepted` and `issue_recall`" in table.casefold()
+
+
+def test_oracle_cli_catches_every_issue_with_no_false_flags(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from daava_darpan.synth import generate
+
+    packs = tmp_path / "packs"
+    out = tmp_path / "results"
+    generate(packs, n=24, seed=7)
+
+    rc = ev.main(["--packs", str(packs), "--out", str(out), "--oracle", "--code-version", "x"])
+    assert rc == 0
+    metrics = json.loads((out / "metrics.json").read_text(encoding="utf-8"))
+    assert metrics["label"] == "oracle"
+    assert metrics["reads"] == "oracle"
+    assert metrics["prompt_ids"] == []
+    overall = metrics["overall"]
+    assert overall["issue_recall"]["value"] == 1.0
+    assert overall["false_flag_pack_rate"]["value"] == 0.0
+    assert overall["n_clean_packs"] > 0
+    assert overall["system_accuracy"]["value"] == 1.0
+    assert capsys.readouterr().out.startswith("## oracle\n")
+
+    assert ev.main(["--packs", str(packs), "--out", str(out), "--oracle", "--live"]) == 1
