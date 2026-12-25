@@ -54,7 +54,14 @@ class RecordingBackend:
             return cached
         start = time.perf_counter()
         output = self._inner.generate(image, prompt_id, prompt)
-        self._store.put(image, prompt_id, prompt, output, seconds=time.perf_counter() - start)
+        self._store.put(
+            image,
+            prompt_id,
+            prompt,
+            output,
+            seconds=time.perf_counter() - start,
+            new_tokens=getattr(self._inner, "last_new_tokens", None),
+        )
         return output
 
 
@@ -65,6 +72,36 @@ QUANTS = ("nf4", "int8", "fp16")
 def device_map(quant: str, cuda: bool) -> dict[str, int] | str:
     """Pin quantised weights to GPU 0; "auto" would split them over both GPUs for no gain."""
     return {"": 0} if cuda and quant != "fp16" else "auto"
+
+
+# Patram casts pixel patches to the patch embedding's weight dtype. bitsandbytes stores 4-bit
+# weights as uint8 and 8-bit ones as int8, which would turn pixels in [-1, 1] into zeros, so the
+# vision tower and adapter stay in float16. Giving this list replaces the library's default
+# skip of lm_head, so lm_head is listed too.
+QUANT_SKIP_MODULES = ("vision_tower", "adapter", "lm_head")
+MAX_NEW_TOKENS = 1024
+
+
+def quantization_kwargs(quant: str, compute_dtype: object) -> dict[str, object] | None:
+    """BitsAndBytesConfig keyword arguments for a quant setting, or None for fp16."""
+    if quant == "nf4":
+        return {
+            "load_in_4bit": True,
+            "bnb_4bit_compute_dtype": compute_dtype,
+            "bnb_4bit_quant_type": "nf4",
+            "llm_int8_skip_modules": list(QUANT_SKIP_MODULES),
+        }
+    if quant == "int8":
+        return {"load_in_8bit": True, "llm_int8_skip_modules": list(QUANT_SKIP_MODULES)}
+    return None
+
+
+def vision_dtype(model: object) -> str:
+    """Weight dtype of the vision patch embedding, e.g. "float16"."""
+    for name, module in model.named_modules():
+        if name.endswith("vision_tower.patch_embedding"):
+            return str(module.weight.dtype).removeprefix("torch.")
+    raise RuntimeError("model has no vision_tower.patch_embedding module")
 
 
 class PatramBackend:
@@ -93,15 +130,17 @@ class PatramBackend:
             "device_map": device_map(quant, torch.cuda.is_available()),
             "torch_dtype": torch.float16,
         }
-        if quant == "nf4":
-            model_kwargs["quantization_config"] = BitsAndBytesConfig(
-                load_in_4bit=True,
-                bnb_4bit_compute_dtype=torch.float16,
-                bnb_4bit_quant_type="nf4",
-            )
-        elif quant == "int8":
-            model_kwargs["quantization_config"] = BitsAndBytesConfig(load_in_8bit=True)
+        quant_kwargs = quantization_kwargs(quant, torch.float16)
+        if quant_kwargs is not None:
+            model_kwargs["quantization_config"] = BitsAndBytesConfig(**quant_kwargs)
         self._model = AutoModelForImageTextToText.from_pretrained(model_id, **model_kwargs)
+        self.vision_dtype = vision_dtype(self._model)
+        if self.vision_dtype != "float16":
+            raise RuntimeError(
+                f"vision patch embedding loaded as {self.vision_dtype}, not float16; pixels would"
+                " be cast to it and the page image lost (check the quantisation skip list)"
+            )
+        self.last_new_tokens: int | None = None
         # From constructor entry (library imports included) until the model can generate.
         self.load_seconds = round(time.perf_counter() - start, 1)
 
@@ -118,9 +157,13 @@ class PatramBackend:
             messages, tokenize=False, add_generation_prompt=True
         )
         inputs = self._processor(text=text, images=[rgb], return_tensors="pt")
-        # T4 GPUs have no bfloat16, so the 4-bit model computes in float16 and pixels must match.
+        # T4 lacks native bfloat16, so compute is float16 and pixels match it. Outputs have not
+        # been compared against a bfloat16 run.
         inputs = inputs.to(self._model.device, dtype=self._torch.float16)
         with self._torch.inference_mode():
-            generated = self._model.generate(**inputs, do_sample=False, max_new_tokens=1024)
+            generated = self._model.generate(
+                **inputs, do_sample=False, max_new_tokens=MAX_NEW_TOKENS
+            )
         new_tokens = generated[:, inputs["input_ids"].shape[1] :]
+        self.last_new_tokens = int(new_tokens.shape[1])
         return self._processor.post_process_image_text_to_text(new_tokens)[0].strip()

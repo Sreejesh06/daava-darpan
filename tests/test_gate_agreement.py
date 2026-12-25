@@ -9,7 +9,7 @@ import pytest
 
 from daava_darpan.reader import GatedReader
 from daava_darpan.reader.gate import _gate_field, _gate_history
-from daava_darpan.schema import DocKind, Status
+from daava_darpan.schema import FIELDS, DocKind, Status
 
 
 class PromptLog:
@@ -233,3 +233,122 @@ def test_both_reads_by_default(tmp_path: Path) -> None:
 def test_unknown_read_choice_is_rejected(reads: str) -> None:
     with pytest.raises(ValueError, match="reads"):
         GatedReader(PromptLog({}), reads=reads)
+
+
+# Labels exactly as the generated pages print them (see synth/render.py).
+_PRINTED_DISCHARGE_A = {
+    "Patient Name": "Sample Patient",
+    "Admission Date": "05/04/2025",
+    "Discharge Date": "09/04/2025",
+    "Primary Diagnosis": "Acute Appendicitis",
+    "Duration / Onset": "3 days",
+    "Hospital Seal / Stamp": "yes",
+    "Doctor Signature": "yes",
+    "Past History": ["K/C/O HTN since 5 years"],
+}
+_PRINTED_BILL_A = {
+    "Patient Name": "Sample Patient",
+    "Bill Date": "09/04/2025",
+    "Admission Date": "05/04/2025",
+    "Discharge Date": "09/04/2025",
+    "Room Rent / Day": "₹3,500",
+    "Room Days": "4",
+    "Itemized Charges": [
+        {"S.No": 1, "Particulars": "Room Charges", "Amount (INR)": "₹14,000"},
+        {"S.No": 2, "Particulars": "Pharmacy", "Amount (INR)": "₹2,500"},
+    ],
+    "TOTAL BILL AMOUNT": "₹16,500",
+    "Hospital Seal / Stamp": "yes",
+}
+_PRINTED_PRESCRIPTION_A = {
+    "Patient Name": "Sample Patient",
+    "Prescription Date": "09/04/2025",
+    "Doctor Signature": "yes",
+}
+
+
+def _printed_lines(read_a: dict, items: list[tuple[str, str]] = ()) -> str:
+    lines = [f"{k}: {v}" for k, v in read_a.items() if isinstance(v, str)]
+    lines += [f"history: {h}" for h in read_a.get("Past History", [])]
+    return "\n".join(lines + [f"item: {d} | {a}" for d, a in items])
+
+
+@pytest.mark.parametrize(
+    ("kind", "read_a", "items"),
+    [
+        (DocKind.DISCHARGE_SUMMARY, _PRINTED_DISCHARGE_A, []),
+        (DocKind.BILL, _PRINTED_BILL_A, [("Room Charges", "₹14,000"), ("Pharmacy", "₹2,500")]),
+        (DocKind.PRESCRIPTION, _PRINTED_PRESCRIPTION_A, []),
+    ],
+)
+def test_printed_labels_map_to_every_field(
+    tmp_path: Path, kind: DocKind, read_a: dict, items: list[tuple[str, str]]
+) -> None:
+    backend = PromptLog(
+        {
+            f"{kind.value}.json.v3": json.dumps(read_a, ensure_ascii=False),
+            f"{kind.value}.lines.v3": _printed_lines(read_a, items),
+        }
+    )
+    reader = GatedReader(backend)
+    page = reader.read(tmp_path / "page.png", kind, "p1")
+
+    assert {name: v.status for name, v in page.fields.items()} == {
+        name: Status.ACCEPT for name in FIELDS[kind]
+    }
+    assert reader.unmapped_keys == set()
+    if kind is DocKind.DISCHARGE_SUMMARY:
+        assert page.fields["diagnosis"].text == "Acute Appendicitis"
+        assert page.fields["onset"].text == "3 days"
+        assert [(h.text, h.status) for h in page.history_lines] == [
+            ("K/C/O HTN since 5 years", Status.ACCEPT)
+        ]
+    if kind is DocKind.BILL:
+        assert page.fields["total"].text == "16500"
+        assert page.fields["room_rent_per_day"].text == "3500"
+        assert [(b.description, b.description_status, b.amount.text, b.amount.status)
+                for b in page.bill_lines] == [
+            ("Room Charges", Status.ACCEPT, "14000", Status.ACCEPT),
+            ("Pharmacy", Status.ACCEPT, "2500", Status.ACCEPT),
+        ]  # fmt: skip
+
+
+def test_unmapped_keys_collect_unknown_read_a_keys_but_not_serial_numbers(tmp_path: Path) -> None:
+    read_a = {"S.No": 1, "Ward": "General", "Total Bill Amount": "500", "Remarks": "Paid"}
+    backend = PromptLog({"bill.json.v3": json.dumps(read_a), "bill.lines.v3": "total: 500"})
+    reader = GatedReader(backend)
+    reader.read(tmp_path / "page.png", DocKind.BILL, "p1")
+    assert reader.unmapped_keys == {"Ward", "Remarks"}
+
+
+_CARD_ABSTENTIONS = (
+    "The document does not contain the applicant's date of birth. The field is present but blank.",
+    "The document does not contain the patient's diagnosis. The field is present but blank.",
+    "The field is blank.",
+    "Diagnosis is not mentioned in the document.",
+    "Not stated on the page",
+)
+
+
+@pytest.mark.parametrize("sentence", _CARD_ABSTENTIONS)
+@pytest.mark.parametrize("field_name", ["patient_name", "diagnosis", "onset", "admission_date"])
+def test_model_card_abstention_sentences_are_never_accepted(field_name: str, sentence: str) -> None:
+    gated = _gate_field(field_name, sentence, sentence, "p1")
+    assert gated.status is not Status.ACCEPT
+    assert gated.text is None
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "No history of diabetes",
+        "K/C/O HTN, not on regular medication",
+        "Patient does not smoke",
+        "etiology not clear",
+        "Allergy status not mentioned by patient",
+    ],
+)
+def test_clinical_history_wording_is_still_read(line: str) -> None:
+    gated = _gate_history([line], [line], "p1")
+    assert [(v.text, v.status) for v in gated] == [(line, Status.ACCEPT)]
+    assert _gate_field("diagnosis", line, line, "p1").status is Status.ACCEPT

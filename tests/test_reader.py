@@ -21,6 +21,7 @@ from daava_darpan.reader import (
     RecordingStore,
     ReplayBackend,
 )
+from daava_darpan.reader.backends import MAX_NEW_TOKENS, quantization_kwargs, vision_dtype
 from daava_darpan.reader.gate import _gate_field, _is_readable
 from daava_darpan.reader.prompts import LABELS, prompts_for
 from daava_darpan.schema import FIELDS, DocKind, Status
@@ -529,32 +530,33 @@ def test_recording_backend_calls_inner_once(tmp_path: Path) -> None:
     assert replayed == '{"doctor_signature": "yes"}'
 
 
-def test_patram_backend_uses_float16_for_model_and_inputs(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def _install_fake_patram(
+    monkeypatch: pytest.MonkeyPatch, recorded: dict[str, object], weight_dtype: str
 ) -> None:
-    from PIL import Image
-
-    image = tmp_path / "page.png"
-    Image.new("RGB", (4, 4), color="white").save(image)
-
-    recorded: dict[str, object] = {}
+    """Stand-in torch and transformers modules that record what PatramBackend asks of them."""
 
     class FakeTensor:
         def __init__(self, shape: tuple[int, int]) -> None:
             self.shape = shape
 
-        def __getitem__(self, _slice: object) -> str:
-            return "new_tokens"
+        def __getitem__(self, _slice: object) -> FakeTensor:
+            return FakeTensor((1, 2))
 
     class FakeInputs(dict):
         def to(self, device: object, dtype: object = None) -> FakeInputs:
             recorded["to_args"] = (device, dtype)
             return self
 
+    patch_embedding = types.SimpleNamespace(weight=types.SimpleNamespace(dtype=weight_dtype))
+
     class FakeModel:
         device = "cuda:0"
 
-        def generate(self, **_kwargs: object) -> FakeTensor:
+        def named_modules(self) -> list[tuple[str, object]]:
+            return [("", self), ("model.vision_tower.patch_embedding", patch_embedding)]
+
+        def generate(self, **kwargs: object) -> FakeTensor:
+            recorded["generate_kwargs"] = kwargs
             return FakeTensor((1, 5))
 
     class FakeProcessor:
@@ -599,16 +601,75 @@ def test_patram_backend_uses_float16_for_model_and_inputs(
     monkeypatch.setitem(sys.modules, "torch", fake_torch)
     monkeypatch.setitem(sys.modules, "transformers", fake_transformers)
 
+
+def test_patram_backend_uses_float16_for_model_and_inputs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from PIL import Image
+
+    image = tmp_path / "page.png"
+    Image.new("RGB", (4, 4), color="white").save(image)
+    recorded: dict[str, object] = {}
+    _install_fake_patram(monkeypatch, recorded, "torch.float16")
+
     backend = PatramBackend(quant="nf4")
+    assert backend.last_new_tokens is None
     out = backend.generate(image, "bill.json.v3", "read bill")
 
     assert out == '{"total": "100"}'
-    assert recorded["from_pretrained_kwargs"]["torch_dtype"] == "fake-fp16"
-    assert recorded["from_pretrained_kwargs"]["device_map"] == {"": 0}
+    kwargs = recorded["from_pretrained_kwargs"]
+    assert kwargs["torch_dtype"] == "fake-fp16"
+    assert kwargs["device_map"] == {"": 0}
+    assert kwargs["quantization_config"].kwargs == quantization_kwargs("nf4", "fake-fp16")
     assert backend.load_seconds >= 0
+    assert backend.vision_dtype == "float16"
+    assert backend.last_new_tokens == 2
+    assert recorded["generate_kwargs"]["max_new_tokens"] == MAX_NEW_TOKENS == 1024
     assert recorded["to_args"] == ("cuda:0", "fake-fp16")
     assert recorded["processor_call"] == ("<chat text>", 1, "pt")
     assert recorded["messages"][0]["content"][0] == {"type": "image"}
+
+
+@pytest.mark.parametrize(("quant", "dtype"), [("nf4", "torch.uint8"), ("int8", "torch.int8")])
+def test_patram_backend_refuses_a_quantised_vision_tower(
+    monkeypatch: pytest.MonkeyPatch, quant: str, dtype: str
+) -> None:
+    _install_fake_patram(monkeypatch, {}, dtype)
+    with pytest.raises(RuntimeError, match=f"loaded as {dtype.removeprefix('torch.')}"):
+        PatramBackend(quant=quant)
+
+
+def test_vision_dtype_needs_a_patch_embedding() -> None:
+    model = types.SimpleNamespace(named_modules=lambda: [("lm_head", object())])
+    with pytest.raises(RuntimeError, match="patch_embedding"):
+        vision_dtype(model)
+
+
+@pytest.mark.parametrize("quant", ["nf4", "int8"])
+def test_quantisation_keeps_vision_tower_adapter_and_lm_head_unquantised(quant: str) -> None:
+    kwargs = quantization_kwargs(quant, "fp16")
+    assert kwargs is not None
+    assert kwargs["llm_int8_skip_modules"] == ["vision_tower", "adapter", "lm_head"]
+    assert kwargs["load_in_4bit" if quant == "nf4" else "load_in_8bit"] is True
+    if quant == "nf4":
+        assert (kwargs["bnb_4bit_compute_dtype"], kwargs["bnb_4bit_quant_type"]) == ("fp16", "nf4")
+
+
+def test_fp16_has_no_quantisation_config() -> None:
+    assert quantization_kwargs("fp16", "fp16") is None
+
+
+def test_recording_backend_stores_new_token_counts(tmp_path: Path) -> None:
+    class CountingBackend(FakeBackend):
+        last_new_tokens = 37
+
+    image = _make_image(tmp_path)
+    store_path = tmp_path / "rec.jsonl"
+    inner = CountingBackend({"bill.json.v3": "{}"})
+    RecordingBackend(inner, RecordingStore(store_path)).generate(image, "bill.json.v3", "p")
+    replay = RecordingStore(store_path)
+    replay.get(image, "bill.json.v3", "p")
+    assert replay.new_tokens == [37]
 
 
 def test_patram_backend_raises_import_error_without_transformers(
