@@ -20,6 +20,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--n", type=int, default=30, help="Number of render packs to generate.")
     parser.add_argument("--seed", type=int, default=7, help="Random seed for determinism.")
     parser.add_argument(
+        "--clean-share",
+        type=float,
+        default=1 / 3,
+        help="Share of packs with no planted issue, in [0, 1] (default 1/3).",
+    )
+    parser.add_argument(
         "--simulated-photo",
         action="store_true",
         help="Also write simulated_photo packs with degraded copies of each page.",
@@ -31,13 +37,17 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    truths = generate(
-        args.out,
-        n=args.n,
-        seed=args.seed,
-        simulated_photo=args.simulated_photo,
-        heldout=args.heldout,
-    )
+    try:
+        truths = generate(
+            args.out,
+            n=args.n,
+            seed=args.seed,
+            clean_share=args.clean_share,
+            simulated_photo=args.simulated_photo,
+            heldout=args.heldout,
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
     total_pages = sum(len(t.pages) for t in truths)
     counts = Counter(issue.kind for t in truths for issue in t.issues)
     per_kind = ", ".join(f"{k.value}={counts[k]}" for k in PLANTABLE_KINDS)
