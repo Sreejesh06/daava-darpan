@@ -2,12 +2,15 @@
 
 A second reader for hospital discharge papers, built on BharatGen's Patram 1.5.
 
-On discharge day a family photographs the draft discharge summary, the provisional bill and any
-prescriptions. Daava-Darpan reads the photos and flags what health insurers use to cut or reject a
-claim: history lines that read as a long-standing condition, dates that disagree across pages, a
-missing hospital stamp, room rent above the policy limit, a bill with no treatment on it. Each flag
-cites the page of the family's own policy that makes it matter. A field it cannot read is marked
-"could not read" and never guessed.
+Insurers collect the discharge summary and bill for a claim from the hospital; the family does
+not have to submit them. Before leaving on discharge day, the family can photograph the draft
+discharge summary, the provisional bill and any prescriptions, and check what the hospital is
+about to send. Daava-Darpan reads the photos and flags what can lead an insurer to cut or reject a
+claim: history lines that read as a long-standing condition, dates that disagree across pages,
+room rent above the policy limit, a bill with no treatment on it, and a missing signature or
+stamp on papers that claim checklists require to be signed and stamped. Each flag cites the page
+of the family's own policy that makes it matter. A field it cannot read is marked "could not
+read" and never guessed.
 
 Status: in development. All documents in this repository are synthetic.
 
@@ -104,7 +107,12 @@ for information. Each card shows the reason, the text it came from, the page, an
 - English and code-mixed pages only.
 - All pages are synthetic; accuracy on real hospital paper is not measured.
 - The policy's sum insured is assumed unchanged since inception; increases and ported
-  sum-insured limits are not modelled.
+  sum-insured limits are not modelled. The 60-month moratorium protects only the sum insured
+  of the first policy.
+- Policy files may set a pre-existing disease wait of up to 48 months, as older schedules can
+  carry; newer ones cap it at 36.
+- Specified-disease waits (standard exclusion Excl02) and the 30-day initial wait (Excl03) are
+  not checked.
 - When the admission date cannot be read, cover length is taken as at least the time from first
   inception to the current policy's start date.
 - The look-back window that makes an illness pre-existing is not modelled; anything that began
