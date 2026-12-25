@@ -274,7 +274,7 @@ def test_prescription_before_cover_follows_the_cover_tiers() -> None:
     assert ported.group is Group.INFO and ported.clause_id == "moratorium"
     short = flag_at("01/12/2025")  # 20 months
     assert short.group is Group.ASK_HOSPITAL and short.clause_id == "Excl01"
-    assert "may not pay until 01/04/2027" in short.reason
+    assert "ending 01/04/2027 only if the illness is on your proposal form" in short.reason
 
 
 def test_declaration_must_cover_every_condition_in_the_line() -> None:

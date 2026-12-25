@@ -162,8 +162,8 @@ _ONSET_UNDER_WAIT = (
 _ONSET_AFTER_WAIT = "Summary says this illness began before your cover."
 _RX_LEAD = "This prescription is dated {date}, before your continuous cover began on {cover}."
 _RX_UNDER_WAIT = (
-    "If it is for the illness treated now, your policy may not pay until {wait_end}."
-    " Make sure your proposal form lists that illness."
+    "If it is for this illness, a waiting period may apply, ending {wait_end} only if the"
+    " illness is on your proposal form."
 )
 _RX_UNKNOWN = (
     "A waiting period may apply; cover length could not be checked because the admission"
