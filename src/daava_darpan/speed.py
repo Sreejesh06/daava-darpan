@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import statistics
 
-CALLS_PER_PAGE = 2  # every page is read twice with independent prompts, unless one read is asked
+CALLS_PER_PAGE = 2  # two independent reads a page; pages with a signature add a third, shorter call
 
 
 def _percentile(sorted_values: list[float], q: float) -> float:
@@ -16,7 +16,7 @@ def _percentile(sorted_values: list[float], q: float) -> float:
 def speed_summary(
     seconds: list[float],
     usd_per_gpu_hour: float | None = None,
-    calls_per_page: int = CALLS_PER_PAGE,
+    calls_per_page: float = CALLS_PER_PAGE,
     model_load_seconds: float | None = None,
 ) -> dict | None:
     """Latency per model call, pages per minute and (given a GPU price) cost per 1000 pages."""
@@ -24,8 +24,8 @@ def speed_summary(
         return None
     if any(s < 0 for s in seconds):
         raise ValueError("call timings must be non-negative")
-    if calls_per_page < 1:
-        raise ValueError(f"calls_per_page must be >= 1, got {calls_per_page}")
+    if calls_per_page <= 0:
+        raise ValueError(f"calls_per_page must be > 0, got {calls_per_page}")
     ordered = sorted(seconds)
     per_call = statistics.fmean(ordered)
     per_page = per_call * calls_per_page
@@ -50,7 +50,8 @@ def speed_summary(
 def format_speed(summary: dict) -> str:
     """Markdown table rows for a speed summary."""
     cost = summary["usd_per_1000_pages"]
-    reads = "one read" if summary.get("calls_per_page", CALLS_PER_PAGE) == 1 else "two reads"
+    calls = summary.get("calls_per_page", CALLS_PER_PAGE)
+    reads = {1: "one read", 2: "two reads"}.get(calls, f"{calls:g} calls a page")
     rows = [
         ("Model calls timed", summary["calls"]),
         ("Seconds per call (mean / p50 / p95)", "{} / {} / {}".format(

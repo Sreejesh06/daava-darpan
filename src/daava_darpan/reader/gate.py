@@ -12,7 +12,7 @@ from pathlib import Path
 from ..normalize import YESNO_FIELDS, normalize_amount, normalize_date, normalize_yesno
 from ..schema import FIELDS, BillLine, DocKind, PageReading, Status, Value
 from .backends import Backend
-from .prompts import BILL_ITEMS_LABEL, HISTORY_LABEL, LABELS, prompts_for
+from .prompts import BILL_ITEMS_LABEL, HISTORY_LABEL, LABELS, SIGNATURE_PROMPT, prompts_for
 
 _DATE_FIELDS = frozenset({"admission_date", "discharge_date", "bill_date", "prescription_date"})
 _AMOUNT_FIELDS = frozenset({"total", "room_rent_per_day"})
@@ -251,6 +251,16 @@ def _gate_field(field_name: str, raw_a: str | None, raw_b: str | None, page_id: 
     return Value(text=raw_a.strip(), status=status, page_id=page_id, reads=(raw_a, raw_b))
 
 
+def _gate_signature(raw: str, page_id: str) -> Value:
+    """Judge the signature from its own question: one read, accepted only as a plain yes or no."""
+    if not _is_readable(raw, short=True):
+        return Value(text=None, status=Status.ABSTAIN, page_id=page_id, reads=(raw,))
+    answer = normalize_yesno(raw, field="doctor_signature")
+    if answer is None:
+        return Value(text=raw.strip(), status=Status.REVIEW, page_id=page_id, reads=(raw,))
+    return Value(text=answer, status=Status.ACCEPT, page_id=page_id, reads=(raw,))
+
+
 _HISTORY_RATIO = 0.9
 
 
@@ -444,6 +454,9 @@ _READ_CHOICES = ("ab", "a", "b")
 class GatedReader:
     """Reader that runs two independent prompts per page and gates every extracted value.
 
+    Pages with a doctor's signature get a third call, a question about the signature alone, whose
+    answer replaces the two reads' value for that field.
+
     `reads="a"` or `"b"` asks only that prompt and gates the read against itself, to measure
     what the second read adds. `unmapped_keys` collects the read A keys, over every page read,
     that map to no field.
@@ -474,6 +487,9 @@ class GatedReader:
             name: _gate_field(name, fields_a.get(name), fields_b.get(name), page_id)
             for name in expected
         }
+        if "doctor_signature" in expected:
+            raw = self._backend.generate(image, SIGNATURE_PROMPT.prompt_id, SIGNATURE_PROMPT.text)
+            fields["doctor_signature"] = _gate_signature(raw, page_id)
         history_lines: list[Value] = []
         if kind is DocKind.DISCHARGE_SUMMARY:
             history_lines = _gate_history(history_a, history_b, page_id)

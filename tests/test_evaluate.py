@@ -650,9 +650,11 @@ def test_cli_replay_live_and_replay_miss(
     fake_reader_mod = types.ModuleType("daava_darpan.reader")
 
     class RecordingStore:
+        timings = [4.0, 6.0]  # one timed call per read of the one page
+
         def __init__(self, path: Path, tag: str | None = None) -> None:
             self.path = path
-            self.seconds: list[float] = [4.0, 6.0]
+            self.seconds: list[float] = list(self.timings)
             self.prompt_ids = frozenset({"bill.json.v3", "bill.lines.v3"})
             self.served_prompt_ids = ["bill.json.v3", "bill.lines.v3"]
             calls.append(f"store:{path}:{tag}")
@@ -720,8 +722,9 @@ def test_cli_replay_live_and_replay_miss(
     assert "vision_dtype" not in metrics_json and "unmapped_keys" not in metrics_json
     assert metrics_md == captured.out
 
-    # --reads a passes through to the reader and halves calls per page in the speed figures.
+    # --reads a passes through to the reader; one call a page served halves the page time.
     calls.clear()
+    RecordingStore.timings = [5.0]
     rc = ev.main(
         [
             *("--packs", str(packs_dir), "--recordings", str(rec_path), "--out", str(out_dir)),
@@ -798,6 +801,8 @@ def test_coverage_and_system_accuracy_are_zero_when_read_b_always_disagrees(
 
         def generate(self, image: Path, prompt_id: str, prompt: str) -> str:
             fields = truth.pages[image.stem]
+            if prompt_id == "signature.question.v1":
+                return "Yes."
             if ".json." in prompt_id:
                 return json.dumps(fields)
             return "\n".join(f"{name}: 1{value}9" for name, value in fields.items())

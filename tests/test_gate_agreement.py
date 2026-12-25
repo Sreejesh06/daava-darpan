@@ -21,6 +21,8 @@ class PromptLog:
 
     def generate(self, image: Path, prompt_id: str, prompt: str) -> str:
         self.asked.append(prompt_id)
+        if prompt_id == "signature.question.v1" and prompt_id not in self._responses:
+            return "Yes."  # pages with a signature get its own question; signed unless set
         return self._responses[prompt_id]
 
 
@@ -183,7 +185,7 @@ def test_read_a_only_gates_read_a_against_itself(tmp_path: Path) -> None:
     reader, backend = _reader("a")
     page = reader.read(tmp_path / "x.png", DocKind.DISCHARGE_SUMMARY, "p1")
     bill = reader.read(tmp_path / "y.png", DocKind.BILL, "p2")
-    assert backend.asked == ["discharge_summary.json.v3", "bill.json.v3"]
+    assert backend.asked == ["discharge_summary.json.v3", "signature.question.v1", "bill.json.v3"]
 
     fields = {name: (v.text, v.status) for name, v in page.fields.items()}
     assert fields["patient_name"] == ("Sample Patient", Status.ACCEPT)
@@ -205,7 +207,7 @@ def test_read_b_only_gates_read_b_against_itself(tmp_path: Path) -> None:
     reader, backend = _reader("b")
     page = reader.read(tmp_path / "x.png", DocKind.DISCHARGE_SUMMARY, "p1")
     bill = reader.read(tmp_path / "y.png", DocKind.BILL, "p2")
-    assert backend.asked == ["discharge_summary.lines.v3", "bill.lines.v3"]
+    assert backend.asked == ["discharge_summary.lines.v3", "signature.question.v1", "bill.lines.v3"]
 
     assert page.fields["patient_name"].text == "Other Name"
     assert page.fields["patient_name"].status is Status.ACCEPT
@@ -220,11 +222,19 @@ def test_read_b_only_gates_read_b_against_itself(tmp_path: Path) -> None:
 def test_both_reads_by_default(tmp_path: Path) -> None:
     backend = PromptLog({"discharge_summary.json.v3": "{}", "discharge_summary.lines.v3": ""})
     GatedReader(backend).read(tmp_path / "x.png", DocKind.DISCHARGE_SUMMARY, "p1")
-    assert backend.asked == ["discharge_summary.json.v3", "discharge_summary.lines.v3"]
+    assert backend.asked == [
+        "discharge_summary.json.v3",
+        "discharge_summary.lines.v3",
+        "signature.question.v1",
+    ]
 
     reader, backend = _reader("ab")
     page = reader.read(tmp_path / "x.png", DocKind.DISCHARGE_SUMMARY, "p1")
-    assert backend.asked == ["discharge_summary.json.v3", "discharge_summary.lines.v3"]
+    assert backend.asked == [
+        "discharge_summary.json.v3",
+        "discharge_summary.lines.v3",
+        "signature.question.v1",
+    ]
     assert page.fields["patient_name"].status is Status.REVIEW
     assert page.fields["onset"].status is Status.ACCEPT
 

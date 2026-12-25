@@ -38,9 +38,9 @@ Per field (overall, scalar fields; a name read from two page kinds counts both):
 
 | Speed | Value |
 |---|---|
-| Model calls timed | 12 |
-| Seconds per call (mean / p50 / p95) | 11.2 / 9.81 / 20.52 |
-| Seconds per page (two reads) | 22.4 |
-| Pages per minute | 2.68 |
+| Model calls timed | 16 |
+| Seconds per call (mean / p50 / p95) | 10.36 / 7.53 / 22.06 |
+| Seconds per page (2.67 calls a page) | 27.66 |
+| Pages per minute | 2.17 |
 | USD per 1000 pages | n/a |
-| Model load (seconds) | 164.6 |
+| Model load (seconds) | 150.6 |
