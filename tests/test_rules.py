@@ -1110,3 +1110,60 @@ def test_line_with_disagreeing_name_is_not_summed() -> None:
         ],
     )
     assert check_bill_total([bill], _policy()) == []
+
+
+# --- bill totals on real bill shapes: several pages, discounts, advances ---
+
+
+def _bill_page(page_id: str, total: str | None, lines: list[tuple[str, str]]) -> PageReading:
+    fields = {"total": _val(total, page_id) if total is not None else _abstain(page_id)}
+    return PageReading(
+        page_id=page_id,
+        kind=DocKind.BILL,
+        fields=fields,
+        bill_lines=[BillLine(desc, _val(amount, page_id)) for desc, amount in lines],
+    )
+
+
+def test_bill_spread_over_two_pages_is_summed_up_to_its_total() -> None:
+    first = _bill_page("b1", None, [("Room charges", "10500"), ("Pharmacy", "8200")])
+    last = _bill_page("b2", "24700", [("Lab tests", "6000")])
+    assert check_bill_total([first, last], _policy()) == []
+    [flag] = check_bill_total(
+        [first, _bill_page("b2", "25700", [("Lab tests", "6000")])], _policy()
+    )
+    assert flag.page_id == "b2"
+    assert flag.evidence == "lines sum 24700 over 2 bill pages, total 25700"
+
+
+def test_separate_bills_each_check_against_their_own_total() -> None:
+    main = _bill_page("b1", "18700", [("Room charges", "10500"), ("Pharmacy", "8200")])
+    pharmacy = _bill_page("b2", "1200", [("Tab. Cefixime", "700"), ("ORS", "500")])
+    assert check_bill_total([main, pharmacy], _policy()) == []
+
+
+@pytest.mark.parametrize(
+    "deduction", ["Less: discount", "Discount", "Concession", "Less advance paid", "Deposit"]
+)
+def test_deduction_lines_are_taken_off_not_added(deduction: str) -> None:
+    lines = [("Room charges", "10500"), ("Pharmacy", "8200"), (deduction, "2000")]
+    assert check_bill_total([_bill_page("b1", "16700", lines)], _policy()) == []  # net
+    assert check_bill_total([_bill_page("b1", "18700", lines)], _policy()) == []  # gross
+    [flag] = check_bill_total([_bill_page("b1", "15000", lines)], _policy())
+    assert flag.evidence == "charges 18700 less 2000 = 16700, total 15000"
+
+
+def test_tax_lines_still_add_to_the_total() -> None:
+    lines = [("Room charges", "10500"), ("GST @ 5%", "525")]
+    assert check_bill_total([_bill_page("b1", "11025", lines)], _policy()) == []
+
+
+def test_page_with_a_disputed_total_is_not_merged_into_the_next_bill() -> None:
+    disputed = PageReading(
+        page_id="b1",
+        kind=DocKind.BILL,
+        fields={"total": _review("18700", "b1")},
+        bill_lines=[BillLine("Room charges", _val("10500", "b1"))],
+    )
+    pharmacy = _bill_page("b2", "1200", [("Tab. Cefixime", "700"), ("ORS", "500")])
+    assert check_bill_total([disputed, pharmacy], _policy()) == []

@@ -747,3 +747,26 @@ def test_bill_items_with_model_chosen_keys(tmp_path: Path) -> None:
 def test_clinical_not_clear_wording_is_kept_in_history(line: str) -> None:
     assert _is_readable(line)
     assert not _is_readable("not clear", short=True)
+
+
+def test_phone_photo_saved_sideways_is_turned_upright(tmp_path: Path) -> None:
+    from PIL import Image
+
+    from daava_darpan.reader.backends import load_page
+
+    # A portrait page stored as landscape pixels with EXIF orientation 6 ("rotate 90° clockwise
+    # to view"), the way many phone cameras save a photo taken upright.
+    stored = Image.new("RGB", (400, 300), "white")
+    stored.putpixel((0, 0), (255, 0, 0))
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    photo = tmp_path / "photo.jpg"
+    stored.save(photo, exif=exif)
+
+    page = load_page(photo)
+    assert page.mode == "RGB"
+    assert page.size == (300, 400)  # upright: portrait, as the family took it
+
+    plain = tmp_path / "scan.png"
+    Image.new("RGB", (300, 400), "white").save(plain)
+    assert load_page(plain).size == (300, 400)  # no EXIF: left as is

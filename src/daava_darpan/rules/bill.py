@@ -54,39 +54,86 @@ def _rupees(paise: int) -> str:
     return f"{paise // 100}" if paise % 100 == 0 else f"{paise // 100}.{paise % 100:02d}"
 
 
+# A row that takes money off the charges above it, printed as a positive amount.
+_DEDUCTION_RE = re.compile(
+    r"\b(?:less|discounts?|concessions?|rebates?|waivers?|waived|advances?|deposits?|"
+    r"paid|received|refunds?|deduct(?:ion|ions|ed)?|adjust(?:ment|ments|ed)?)\b",
+    re.IGNORECASE,
+)
+
+
+def _bill_groups(readings: list[PageReading]) -> list[list[PageReading]]:
+    """Bill pages in photo order, each run ending at a page with a readable total.
+
+    A long bill prints its items over several pages and the grand total on the last one, so a page
+    with no total (the reader abstained) joins the next page that shows one. A page that shows a
+    total closes its run even when that total cannot be parsed; such a run is not checked. Pages
+    after the last total form no run: with nothing to compare against, they are not checked.
+    """
+    groups: list[list[PageReading]] = []
+    pending: list[PageReading] = []
+    for page in readings:
+        if page.kind is not DocKind.BILL:
+            continue
+        pending.append(page)
+        total = page.fields.get("total")
+        if total is not None and total.status is not Status.ABSTAIN:
+            groups.append(pending)
+            pending = []
+    return groups
+
+
 def check_bill_total(readings: list[PageReading], policy: Policy) -> list[Flag]:
     """Flag bills whose items do not add up to the printed total.
 
-    Only lines whose amount and description both reads agree on are summed. If uncertain lines
-    remain, a mismatch is raised only when the agreed lines alone already exceed the total;
-    otherwise unreadable.py asks for a check of the uncertain lines.
+    Only lines whose amount and description both reads agree on are summed. Discount, advance and
+    deposit lines are taken off; the total may be the gross charges or the net after them. If
+    uncertain lines remain, a mismatch is raised only when no deduction is involved and the agreed
+    lines alone already exceed the total; otherwise unreadable.py asks for a check of the uncertain
+    lines.
     """
     flags: list[Flag] = []
-    for page in readings:
-        items = _items(page)
-        if page.kind is not DocKind.BILL or not items:
+    for group in _bill_groups(readings):
+        last = group[-1]
+        items = [line for page in group for line in _items(page)]
+        if not items:
             continue
-        total = _paise(certain(page.fields.get("total")))
+        total = _paise(certain(last.fields.get("total")))
         if total is None:
             continue
 
-        amounts = [
-            _paise(certain(line.amount)) if line.description_status is Status.ACCEPT else None
-            for line in items
-        ]
-        agreed = [a for a in amounts if a is not None]
-        line_sum = sum(agreed)
-        complete = len(agreed) == len(amounts)
-        if line_sum == total or (not complete and line_sum < total):
+        charges: list[int] = []
+        deductions: list[int] = []
+        complete = True
+        for line in items:
+            amount = (
+                _paise(certain(line.amount)) if line.description_status is Status.ACCEPT else None
+            )
+            if amount is None:
+                complete = False
+            elif _DEDUCTION_RE.search(line.description):
+                deductions.append(amount)
+            else:
+                charges.append(amount)
+        gross = sum(charges)
+        net = gross - sum(deductions)
+        if total in (gross, net):
             continue
-        label = "lines sum" if complete else "agreed lines sum"
+        if not complete and (deductions or gross < total):
+            continue
+
+        pages = f" over {len(group)} bill pages" if len(group) > 1 else ""
+        if deductions:
+            evidence = f"charges {_rupees(gross)} less {_rupees(sum(deductions))} = {_rupees(net)}"
+        else:
+            evidence = f"{'lines' if complete else 'agreed lines'} sum {_rupees(gross)}"
         flags.append(
             Flag(
                 kind=FlagKind.BILL_TOTAL_MISMATCH,
                 group=Group.MISMATCH,
-                page_id=page.page_id,
+                page_id=last.page_id,
                 field="total",
-                evidence=f"{label} {_rupees(line_sum)}, total {_rupees(total)}",
+                evidence=f"{evidence}{pages}, total {_rupees(total)}",
                 reason=(
                     "The bill items do not add up to the printed total;"
                     " ask billing to check the math."

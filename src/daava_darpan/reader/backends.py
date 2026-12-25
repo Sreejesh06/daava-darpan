@@ -6,9 +6,19 @@ import time
 from pathlib import Path
 from typing import Protocol
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 from .store import RecordingStore
+
+
+def load_page(image: Path) -> Image.Image:
+    """Open a page image upright, in RGB.
+
+    Phone cameras often store a photo taken upright as sideways pixels plus an EXIF orientation
+    tag; the model would see that page on its side unless the tag is applied.
+    """
+    with Image.open(image) as img:
+        return ImageOps.exif_transpose(img).convert("RGB")
 
 
 class Backend(Protocol):
@@ -146,8 +156,7 @@ class PatramBackend:
 
     def generate(self, image: Path, prompt_id: str, prompt: str) -> str:
         """Run greedy decoding on the page image and return only the newly generated text."""
-        with Image.open(image) as img:
-            rgb = img.convert("RGB")
+        rgb = load_page(image)
         # Same call sequence as the model card's examples/hf_examples.py: the chat template writes
         # the image placeholder, and the processor pairs it with the pixels.
         messages = [
