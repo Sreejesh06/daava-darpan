@@ -74,8 +74,8 @@
       <table>
         <thead><tr><th scope="col">Patram 1.5 reading the pages</th><th scope="col">Result</th><th scope="col">What it means</th></tr></thead>
         <tbody>
-          <tr><td>Values read correctly</td><td class="v">928 of 928</td><td>None went to review or “could not read”</td></tr>
-          <tr><td>Planted problems caught</td><td class="v">66 of 66</td><td>3 to 5 cases of each kind of problem, on one page design</td></tr>
+          <tr><td>Values read correctly</td><td class="v">928 of 928</td><td>464 distinct values, each on both copies; none went to review or “could not read”</td></tr>
+          <tr><td>Planted problems caught</td><td class="v">66 of 66</td><td>33 distinct problems on both copies: 3 to 5 of each kind, on one page design</td></tr>
           <tr><td>Flags that were real</td><td class="v">66 of 66</td><td>Every action point matched a planted problem</td></tr>
           <tr><td>Clean packs with a false flag</td><td class="v">0 of 20</td><td>10 distinct clean families, each rendered and as a simulated photo</td></tr>
           <tr><td>Time per page</td><td class="v">27 s</td><td>Two reads and a signature question on one T4 GPU, 4-bit weights</td></tr>
@@ -83,7 +83,7 @@
       </table>
     </div>
     <div class="prose">
-      <p class="small" style="margin-top:12px">The first version asked about the signature inside the list of fields and missed six blank signature lines under a printed doctor’s name: Patram said “signed” on both reads, so the reads agreed and the gate let it through (60 of 66). Asking about the signature on its own, pointing at the space above the printed name, got all 104 signature pages right. The simulated photo copies scored the same as the rendered pages, which says the simulated photos are easier than a real phone photo. Small samples: 66 of 66 is consistent with a true rate of at least about 94.5% at 95% confidence.</p>
+      <p class="small" style="margin-top:12px">The first version asked about the signature inside the list of fields and missed six blank signature lines under a printed doctor’s name: Patram said “signed” on both reads, so the reads agreed and the gate let it through (60 of 66). Asking about the signature on its own, pointing at the space above the printed name, got all 104 signature pages right. The simulated photo copies scored the same as the rendered pages, which says the simulated photos are easier than a real phone photo. The signature question was written after seeing that miss on these same pages, so its result is not a held-out one. Small samples: 33 distinct problems, each caught on both copies, is consistent with a true rate of at least about 90% at 95% confidence.</p>
       <p>The rules were also scored with each pack’s answer key in place of the model, to show what they catch when every value is read right.</p>
     </div>
     <div class="table-wrap numbers" style="max-width:720px;margin-top:18px">

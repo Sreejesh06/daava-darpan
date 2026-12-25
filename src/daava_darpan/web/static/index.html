@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Daava-Darpan · Check the discharge papers before you leave the hospital</title>
-<meta name="description" content="Photograph the discharge summary, bill and prescriptions. Daava-Darpan reads each page twice with Patram 1.5, checks it against your own health policy, and lists what to ask the hospital before you leave.">
+<meta name="description" content="Photograph the discharge summary, bill and prescriptions. Daava-Darpan reads each page twice with Patram 1.5, checks it against your health policy, and lists what to ask the hospital before you leave.">
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -38,7 +38,7 @@
     <section class="hero" aria-labelledby="hero-title">
       <p class="kicker"><span data-icon="clock"></span><strong data-greeting>Good morning</strong><span><span data-clock class="num">10:30 am</span> on discharge day</span></p>
       <h1 class="display" id="hero-title">Before you leave the hospital, read the papers <em>the way your insurer will.</em></h1>
-      <p class="lead">Photograph the discharge summary, the bill and any prescription. Daava-Darpan reads every page twice, checks it against <b>your own policy</b>, and gives you a short list to take to the billing desk <b>while you are still there.</b></p>
+      <p class="lead">Photograph the discharge summary, the bill and any prescription. Daava-Darpan reads every page twice, checks it against <b>your policy</b>, and gives you a short list to take to the billing desk <b>while you are still there.</b></p>
       <div class="actions">
         <a class="btn" href="/check">Try a sample family <span aria-hidden="true">→</span></a>
         <a class="link-arrow" href="/how">How a page is read <span aria-hidden="true">→</span></a>
@@ -67,7 +67,7 @@
           <p class="small" style="margin:0 0 10px">Ask the hospital before you leave</p>
           <p style="margin:0;font-size:16.5px">If your proposal form leaves out high BP, the insurer may reject this claim or cancel your cover. A waiting period may also apply. Ask the doctor to check the line is accurate.</p>
           <p class="small" style="margin:12px 0 0">On the paper: <q style="background:var(--check-wash);padding:1px 4px">k/c/o hypertension for 5 yrs</q></p>
-          <p class="small" style="margin:6px 0 0;color:var(--teal)">Your policy: Pre-existing diseases (Excl01, page 14)</p>
+          <p class="small" style="margin:6px 0 0;color:var(--teal)">Sample policy: Pre-existing diseases (Excl01, page 14 of the sample wording)</p>
         </figure>
       </div>
     </section>
@@ -115,8 +115,8 @@
       <p class="label">What it will not do</p>
       <h2 class="h2 sr-only" id="promises-title">Promises</h2>
       <div class="promises">
-        <div class="promise"><span data-icon="eye"></span><h3>It never guesses</h3><p>When the two reads disagree or a word is blurred, it says “could not read” and asks you to look.</p></div>
-        <div class="promise"><span data-icon="scale"></span><h3>Your policy, quoted</h3><p>Every point shows the clause and page of your own policy wording.</p></div>
+        <div class="promise"><span data-icon="eye"></span><h3>It never guesses</h3><p>When the two reads disagree, it asks you to check that value by eye. When a word cannot be read, it says “could not read”. It never fills in a guess.</p></div>
+        <div class="promise"><span data-icon="scale"></span><h3>Your policy, quoted</h3><p>Every point names the policy clause behind it, with the page when your policy wording is loaded.</p></div>
         <div class="promise"><span data-icon="lock"></span><h3>Papers stay with you</h3><p>Nothing is sent to the hospital or the insurer. You decide what to ask.</p></div>
         <div class="promise"><span data-icon="check"></span><h3>Accurate, not edited</h3><p>We only ask for records to be accurate, never for true history to be removed.</p></div>
       </div>
@@ -140,7 +140,7 @@
         <details><summary>Will this tell me whether my claim will be paid?</summary><p>No. Only the insurer decides. This lists the points on your papers that insurers commonly question, so you can get them right before the file is sent.</p></details>
         <details><summary>Is it asking the doctor to hide an illness?</summary><p>Never. If you had an illness, it should stay on the record. The list asks the doctor to check that each line is accurate, such as a duration written as years when it was days.</p></details>
         <details><summary>Which languages can it read?</summary><p>Patram 1.5 was built in India to read documents such as scans, forms and tables, including pages that mix languages. This version checks English discharge papers, and the list is in English for now.</p></details>
-        <details><summary>Can I try it with my own papers?</summary><p>Reading your own photos needs the model running on a GPU. On this demo you can try synthetic families whose papers were made for testing. Nothing on this site is a real patient's record.</p></details>
+        <details><summary>Can I try it with my own papers?</summary><p>Reading your own photos needs the model on a GPU, so this demo shows synthetic families whose papers were made for testing. To check your own photos, open notebooks/check_your_papers.ipynb from the repository on Kaggle or Colab with a free GPU. Nothing on this site is a real patient's record.</p></details>
         <details><summary>Who built it?</summary><p>An independent developer, on BharatGen's Patram 1.5 document model. The full method and its measured limits are on <a href="/how">How it reads</a>.</p></details>
       </div>
     </section>

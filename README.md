@@ -8,8 +8,8 @@ discharge summary, the provisional bill and any prescriptions, and check what th
 about to send. Daava-Darpan reads the photos and flags what can lead an insurer to cut or reject a
 claim: history lines that read as a long-standing condition, dates that disagree across pages,
 room rent above the policy limit, a bill with no treatment on it, and a missing signature or
-stamp on papers that claim checklists require to be signed and stamped. Each flag cites the page
-of the family's own policy that makes it matter. A field it cannot read is marked "could not
+stamp on papers that claim checklists require to be signed and stamped. Each flag cites the
+policy clause that makes it matter. A field it cannot read is marked "could not
 read" and never guessed.
 
 Status: in development. All documents in this repository are synthetic.
@@ -20,22 +20,27 @@ Patram 1.5 (4-bit nf4) read 60 synthetic packs on a Kaggle T4: 30 rendered, each
 simulated photo copy. The run, its raw answers and the exact page images are in
 [`runs/patram-nf4`](runs/patram-nf4), and replay on a CPU gives the same numbers.
 
-| | Patram 1.5, two reads and a signature question | 95% interval |
+| | Patram 1.5, two reads and a signature question | 95% interval, distinct documents |
 | --- | --- | --- |
-| Values read and accepted correctly | 928 of 928 | 99.6% to 100% |
-| Sent to review or "could not read" | 0 of 928 | |
-| Bill lines and history lines found | 328 of 328, 148 of 148 | |
-| Planted issues flagged | 66 of 66 | 94.5% to 100% |
+| Values read and accepted correctly | 464 of 464, on both copies (928 of 928) | 99.2% to 100% |
+| Sent to review or "could not read" | 0 | |
+| Bill lines and history lines found, both copies | 328 of 328, 148 of 148 | |
+| Planted issues flagged | 33 of 33, on both copies (66 of 66) | 89.6% to 100% |
 | Action flags that match a planted issue | 66 of 66 | |
-| Clean packs with any action flag | 0 of 20 | 0% to 16.1% |
+| Clean families with any action flag | 0 of 10, on both copies (0 of 20) | 0% to 27.8% |
 | Time per page | 27.4 s | |
+
+Each pack's simulated photo copy is the same document as its render, so the intervals (Wilson)
+count the 30 distinct documents, not 60. `metrics.md` also gives a bootstrap over whole packs,
+which cannot leave 100% when every pack scores 100%.
 
 The first version asked for the signature inside each read's list of fields. It missed all six
 blank signature lines that carry a printed doctor's name and a "Doctor Signature" caption:
 Patram answered "yes" on both reads, and two reads catch disagreement, not a mistake made the
 same way twice (60 of 66 issues, 922 of 928 values). The signature is now a question of its own,
 pointing at the space above the printed name; it got all 104 signature pages right, adding about
-5 seconds to a page that has one. Read A or read B alone scores the same as both on these pages.
+5 seconds to a page that has one. That question was written after seeing the miss on these same
+pages, so 104 of 104 is not a held-out result. Read A or read B alone scores the same as both on these pages.
 The photo copies scored the same as the rendered pages, so the simulated photos are easier than
 real ones. With each pack's answer key in place of the model, the rules catch 33 of 33 planted
 issues (39 of 39 on held-out wording).
@@ -214,7 +219,8 @@ python -m daava_darpan.check --live --quant nf4 \
 
 ### Limits
 
-- English and code-mixed pages only.
+- English pages only. The model card also lists pages that mix English with another language;
+  none were tested here.
 - All pages are synthetic; accuracy on real hospital paper is not measured.
 - The signature is judged by one question, not two reads; it was right on 104 of 104 synthetic
   pages, but a single read has no second read to disagree with.

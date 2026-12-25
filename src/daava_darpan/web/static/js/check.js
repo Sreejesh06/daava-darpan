@@ -52,7 +52,7 @@
     const btn = h(
       "button",
       { class: "family", type: "button", "aria-pressed": "false", "data-id": s.id, onclick: () => openSample(s.id) },
-      h("span", { class: "who" }, (s.patient || s.id) + (s.photo_copy ? ", photographed" : "")),
+      h("span", { class: "who" }, (s.patient || s.id) + (s.photo_copy ? ", simulated photo" : "")),
       h("span", { class: "meta" }, `${s.pages.map((p) => p.label).join(" · ")}`),
       h("span", { class: "meta" }, s.policy_product),
       h("span", { class: "chips", "aria-label": "Planted problems" }, copy, chips),
@@ -338,7 +338,7 @@
       if (!status.photos) {
         const note = $("#photo-note");
         note.classList.add("warn");
-        note.textContent = "Reading your own photos needs Patram 1.5 on a GPU. This demo runs without one, so try a sample family instead.";
+        note.textContent = "Reading your own photos needs Patram 1.5 on a GPU. This demo runs without one, so try a sample family here, or run notebooks/check_your_papers.ipynb on Kaggle or Colab.";
       }
       const wanted = new URLSearchParams(location.search).get("family");
       if (wanted && state.samples.some((s) => s.id === wanted)) openSample(wanted);

@@ -41,7 +41,7 @@ runs/patram-nf4/recordings/patram-nf4.jsonl`.
 | | Signature from the field lists | Signature asked on its own |
 |---|---|---|
 | Values read and accepted correctly | 922 of 928 | 928 of 928 |
-| Planted issues caught | 60 of 66 | 66 of 66 (95% range 94.5–100%) |
+| Planted issues caught | 60 of 66 | 66 of 66: 33 distinct issues, each on both copies (95% range 89.6–100%) |
 | Missing signatures caught | 0 of 6 | 6 of 6 |
 | Flags that were right | 60 of 60 | 66 of 66 |
 | Clean packs flagged | 0 of 20 | 0 of 20 |
