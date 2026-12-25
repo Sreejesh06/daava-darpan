@@ -26,16 +26,24 @@ clauses:
     title: Moratorium period
     page: 4
     text: >-
-      After 60 months of continuous cover, the insurer cannot contest a claim or the policy for
-      non-disclosure or misrepresentation, except for established fraud. Policy limits,
-      sub-limits, co-payments and deductibles still apply.
+      After 60 months of continuous cover, including portability and migration, the insurer
+      cannot contest a claim or the policy for non-disclosure or misrepresentation, except for
+      established fraud. This applies to the sum insured of the first policy; an increase
+      starts its own 60 months. Policy limits, sub-limits, co-payments and deductibles still
+      apply.
   room_rent:
     clause_id: C3.1
     title: Room rent limit
     page: 6
-    text: Room rent is payable up to the per-day limit in the schedule; related charges are cut in proportion.
+    text: >-
+      Room rent is payable up to the per-day limit in the schedule. Above it, associated medical
+      expenses such as doctor and nursing fees may be cut in proportion; pharmacy, consumables,
+      implants, medical devices, diagnostics and ICU charges are not.
   investigation_only:
     clause_id: Excl04
     title: Investigation and evaluation
     page: 15
-    text: Admission primarily for diagnostics and evaluation, with no active treatment, is excluded.
+    # Standard Excl04 (a), quoted.
+    text: >-
+      Expenses related to any admission primarily for diagnostics and evaluation purposes only
+      are excluded.

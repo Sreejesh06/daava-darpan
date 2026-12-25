@@ -12,11 +12,12 @@ from .dates import add_months, cover_start, months_between, parse_date
 from .values import certain
 
 # After this many months of continuous cover a claim cannot be contested for non-disclosure,
-# except for established fraud. "Para 13" is read from the circular's layout.
+# except for established fraud. It holds for the sum insured of the first policy; an increase
+# starts its own 60 months.
 MORATORIUM_MONTHS = 60
-MORATORIUM_SOURCE = "IRDAI/HLT/CIR/PRO/84/5/2024, Ch. I para 13"
-# The look-back window that makes an illness "pre-existing" (36 or 48 months before cover,
-# depending on the source) is not modelled: anything before cover start counts.
+MORATORIUM_SOURCE = "IRDAI (Insurance Products) Regulations 2024, Sch III para 8"
+# Sch III para 1.6 makes an illness "pre-existing" if found within 36 months before cover.
+# That look-back is not modelled: anything before cover start counts.
 
 # Short names a policy can declare (see policy.CONDITION_ALIASES), and how each is written.
 _CONDITION_WORDS: dict[str, str] = {
@@ -97,6 +98,18 @@ _NEGATION_RE = re.compile(
 _ATTACHED_NEGATION_RE = re.compile(r"\bn\s*/\s*$", re.IGNORECASE)  # the "N/" in "N/K/C/O"
 _NEGATOR_WORDS = frozenset({"no", "not", "nil", "denies", "denied", "negative", "without", "never"})
 _NEAR_WORDS = 3
+# A line about a relative ("Father k/c/o HTN", "Mother - DM") is not the patient's history.
+# The relative must open the clause; "Mother of two" is about the patient.
+_RELATIVE_RE = re.compile(
+    r"^\W*(?:father|mother|parents?|brothers?|sisters?|siblings?|grand(?:father|mother))\b"
+    r"(?!\s+of\b)",
+    re.IGNORECASE,
+)
+# A family history heading ("Family h/o", "FH:", "F/H/O") covers the rest of its sentence.
+_FAMILY_HEADING_RE = re.compile(
+    rf"\W*(?:family\s+(?:history|{_HO})|f\s*/?\s*h(?:\s*/\s*o)?)\b", re.IGNORECASE
+)
+_SENTENCE_BREAK_RE = re.compile(r"[;\n]|\.(?:\s|$)")
 
 _UNITS = r"days?|weeks?|wks?|months?|mos?|years?|yrs?"
 _ONSET_PART_RE = re.compile(rf"(?<![\d.])(\d+(?:\.\d+)?)\s*({_UNITS})\b", re.IGNORECASE)
@@ -116,9 +129,9 @@ _SEGMENT_RE = re.compile(r"[,;]")
 
 # Reason templates. Each reason stays within 40 words and 3 sentences.
 _MORATORIUM = (
-    "You have had continuous cover for at least 5 years, so the insurer cannot reject this claim"
-    " or cancel the policy for not mentioning {cond}, unless it proves fraud."
-    " Other policy terms and limits still apply."
+    "After 5 years of continuous cover, the insurer cannot reject this claim or cancel the"
+    " policy for not mentioning {cond}, unless it proves fraud."
+    " This holds for the sum insured you first took; other limits still apply."
 )
 _BEFORE_COVER = (
     "The admission date {admission} is before your cover began on {cover}."
@@ -130,9 +143,10 @@ _UNKNOWN_WAIT = (
 )
 _RELATED = "Ask the doctor to note in writing whether this admission was caused by {cond}."
 _UNDER_WAIT = (
-    "Your policy may not pay for care of {cond} until {wait_end}; other illnesses are covered."
+    "Your policy may not pay for care of {cond} until {wait_end}."
+    " Other waiting periods in your policy may still apply."
 )
-_LISTS = "Make sure your proposal form lists {cond}."
+_WAIT_MAY_APPLY = "A waiting period may also apply."
 _UNDISCLOSED = (
     "if your proposal form leaves out {cond}, the insurer may reject this claim or cancel"
     " your cover."
@@ -201,12 +215,22 @@ def _fmt(d: date) -> str:
     return d.strftime("%d/%m/%Y")
 
 
+def _about_family(text: str, start: int, before: str) -> bool:
+    if _RELATIVE_RE.match(before):
+        return True
+    sentence_start = 0
+    for brk in _SENTENCE_BREAK_RE.finditer(text, 0, start):
+        sentence_start = brk.end()
+    # The heading can overlap the match itself (the "h/o" in "F/H/O DM since 20 yrs").
+    return _FAMILY_HEADING_RE.match(text, sentence_start) is not None
+
+
 def _negated(text: str, start: int, near: bool) -> bool:
     clause_start = 0
     for brk in _CLAUSE_BREAK_RE.finditer(text, 0, start):
         clause_start = brk.end()
     before = text[clause_start:start]
-    if _ATTACHED_NEGATION_RE.search(before):
+    if _ATTACHED_NEGATION_RE.search(before) or _about_family(text, start, before):
         return True
     if not near:
         return _NEGATION_RE.search(before) is not None
@@ -462,9 +486,13 @@ def check_ped_phrase(readings: list[PageReading], policy: Policy) -> list[Flag]:
             if reason is None and tier == _UNKNOWN:
                 reason = " ".join((_UNKNOWN_WAIT, _RELATED)).format(cond=cond)
             elif reason is None and tier == _UNDER_WAIT_TIER:
-                reason = " ".join((_UNDER_WAIT, _RELATED, _LISTS)).format(
-                    cond=cond, wait_end=_wait_end(policy)
-                )
+                # The wait ends on a date only for a declared condition (Sch III para 7 and
+                # Excl01(d)); an undeclared one may never be paid.
+                if all(_is_declared(t, policy.declared_conditions) for t in before):
+                    parts = (_UNDER_WAIT, _RELATED)
+                else:
+                    parts = (_undisclosed(cond, confirmed), _WAIT_MAY_APPLY, _RELATED)
+                reason = " ".join(parts).format(cond=cond, wait_end=_wait_end(policy))
             elif reason is None:
                 reason = " ".join((_undisclosed(cond, confirmed), _TELL, _OLDER_RECORDS))
             flags.append(
