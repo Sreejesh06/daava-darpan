@@ -14,6 +14,29 @@ read" and never guessed.
 
 Status: in development. All documents in this repository are synthetic.
 
+## Results
+
+Patram 1.5 (4-bit nf4) read 60 synthetic packs on a Kaggle T4: 30 rendered, each with a
+simulated photo copy. The run, its raw answers and the exact page images are in
+[`runs/patram-nf4`](runs/patram-nf4), and replay on a CPU gives the same numbers.
+
+| | Patram 1.5, two reads | 95% interval |
+| --- | --- | --- |
+| Values read and accepted correctly | 922 of 928 (99.4%) | 98.7% to 100% |
+| Sent to review or "could not read" | 0 of 928 | |
+| Bill lines and history lines found | 328 of 328, 148 of 148 | |
+| Planted issues flagged | 60 of 66 (90.9%) | 81.6% to 95.8% |
+| Action flags that match a planted issue | 60 of 60 | |
+| Clean packs with any action flag | 0 of 20 | 0% to 16.1% |
+| Time per page (two reads) | 24.4 s | |
+
+All six misses are the same case: a prescription whose signature line is blank but carries the
+printed doctor's name and a "Doctor Signature" caption. Patram answered "yes" on both reads, so
+the gate accepted it; two reads catch disagreement, not a mistake made the same way twice. Every
+other issue kind was caught every time. The photo copies scored the same as the rendered pages,
+so the simulated photos are easier than real ones. With each pack's answer key in place of the
+model, the rules catch 33 of 33 planted issues (39 of 39 on held-out wording).
+
 ## Layout
 
 ```
@@ -32,6 +55,7 @@ src/daava_darpan/
   evaluate.py   scores a run against ground truth, with 95% intervals
   speed.py      latency, pages per minute and cost per 1000 pages from recorded timings
 notebooks/      the live GPU run
+runs/           recorded live runs: page images, raw answers and metrics, replayable on a CPU
 ```
 
 ## Development
@@ -51,8 +75,9 @@ uv run python -m daava_darpan.web            # http://127.0.0.1:8765
 The home page explains the check for a family at the discharge counter, and `/check` opens it on
 any of the 30 sample families. They are synthetic packs generated on first start with the same
 seed and count as the GPU run (`--n 30 --seed 7`). With no recordings, their pages are read from
-each pack's answer key, and every report says so. Add `--recordings recordings/patram.jsonl` to
-replay the recorded Patram reads through the two-read gate instead; the "How each value was read"
+each pack's answer key, and every report says so. Add `--samples runs/patram-nf4/packs
+--recordings runs/patram-nf4/recordings/patram-nf4.jsonl` to replay the recorded Patram reads
+through the two-read gate instead; the "How each value was read"
 tab then shows both raw reads and the gate's mark for every value. Reading a visitor's own photos
 needs `--live --recordings FILE.jsonl` on a GPU machine. Without it the app says so and reads
 nothing.
@@ -150,6 +175,9 @@ python -m daava_darpan.check --live --quant nf4 \
 
 - English and code-mixed pages only.
 - All pages are synthetic; accuracy on real hospital paper is not measured.
+- A blank signature line under a printed doctor's name is read as signed, by both reads, so that
+  missing signature is not flagged.
+- Simulated photos are milder than real phone photos; accuracy on real photos is not measured.
 - The policy's sum insured is assumed unchanged since inception; increases and ported
   sum-insured limits are not modelled. The 60-month moratorium protects only the sum insured
   of the first policy.

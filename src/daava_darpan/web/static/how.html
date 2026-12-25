@@ -54,26 +54,40 @@
       </ul>
 
       <h2>4 · What has been measured</h2>
-      <p>The checks were scored on 30 synthetic claim packs with known problems planted in them, and on a second set written with different wording to catch rules tuned to one phrasing.</p>
+      <p>Patram 1.5 read 60 synthetic claim packs on a free Kaggle GPU: 30 rendered packs with known problems planted in them, and a photographed copy of each. Every raw answer was recorded, so anyone can replay the run without a GPU and get the same numbers.</p>
     </div>
     <div class="table-wrap numbers" style="max-width:720px;margin-top:18px">
       <table>
-        <thead><tr><th scope="col">Measure</th><th scope="col">Result</th><th scope="col">What it means</th></tr></thead>
+        <thead><tr><th scope="col">Patram 1.5 reading the pages</th><th scope="col">Result</th><th scope="col">What it means</th></tr></thead>
         <tbody>
-          <tr><td>Planted problems caught</td><td class="v">33 of 33</td><td>With a perfect reader: the ceiling the rules allow</td></tr>
-          <tr><td>Flags that were real</td><td class="v">100%</td><td>Every action point matched a planted problem</td></tr>
-          <tr><td>Clean packs with a false flag</td><td class="v">0 of 10</td><td>Families with nothing wrong were told so</td></tr>
-          <tr><td>Held-out wording, problems caught</td><td class="v">39 of 39</td><td>Different phrasing, same ceiling setting</td></tr>
-          <tr><td>Patram 1.5 reading the photos</td><td class="v">Pending</td><td>Being measured on a GPU; results replace this row</td></tr>
+          <tr><td>Values read correctly</td><td class="v">922 of 928</td><td>99.4%. None went to review or “could not read”</td></tr>
+          <tr><td>Planted problems caught</td><td class="v">60 of 66</td><td>All six misses are missing signatures; every other kind was caught</td></tr>
+          <tr><td>Flags that were real</td><td class="v">60 of 60</td><td>Every action point matched a planted problem</td></tr>
+          <tr><td>Clean packs with a false flag</td><td class="v">0 of 20</td><td>Families with nothing wrong were told so</td></tr>
+          <tr><td>Time per page</td><td class="v">24 s</td><td>Two reads on one T4 GPU, 4-bit weights</td></tr>
         </tbody>
       </table>
     </div>
     <div class="prose">
-      <p class="small" style="margin-top:12px">The first four rows use the packs' answer keys in place of the model, so they show how good the rules are, not how good the reading is. Small samples: 33 of 33 is consistent with a true rate as low as about 90% at 95% confidence.</p>
+      <p class="small" style="margin-top:12px">The six wrong values are all the same case: a prescription with a blank signature line under the printed doctor’s name and a “Doctor Signature” caption. Patram answered “signed” both times, so the two reads agreed and the gate let it through. The photographed copies scored the same as the rendered pages, which says the simulated photos are easier than a real phone photo. Small samples: 60 of 66 is consistent with a true rate between about 82% and 96% at 95% confidence.</p>
+      <p>The rules were also scored with each pack’s answer key in place of the model, to show what they catch when every value is read right.</p>
+    </div>
+    <div class="table-wrap numbers" style="max-width:720px;margin-top:18px">
+      <table>
+        <thead><tr><th scope="col">With a perfect reader</th><th scope="col">Result</th><th scope="col">What it means</th></tr></thead>
+        <tbody>
+          <tr><td>Planted problems caught</td><td class="v">33 of 33</td><td>The ceiling the rules allow</td></tr>
+          <tr><td>Held-out wording, problems caught</td><td class="v">39 of 39</td><td>Different phrasing, which no rule was tuned on</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="prose">
 
       <h2>5 · What it does not do yet</h2>
       <ul>
+        <li>Tell a blank signature line from a signed one when the doctor’s name is printed under it. Check that one by eye.</li>
         <li>Read discharge papers in Indian languages other than English.</li>
+        <li>Promise the same accuracy on real phone photos: they have not been measured yet.</li>
         <li>Check exclusions beyond pre-existing diseases, room rent and tests-only admissions.</li>
         <li>Know your real policy without its schedule: shipped policies here are synthetic examples.</li>
       </ul>
