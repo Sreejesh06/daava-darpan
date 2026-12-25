@@ -1,0 +1,64 @@
+{
+  "pack_id": "pack_019",
+  "condition": "render",
+  "pages": {
+    "p1_discharge_summary": {
+      "patient_name": "Kabir Example",
+      "admission_date": "02/01/2025",
+      "discharge_date": "05/01/2025",
+      "diagnosis": "Acute Dengue Fever with Thrombocytopenia",
+      "onset": "4 days",
+      "hospital_stamp": "yes",
+      "doctor_signature": "yes"
+    },
+    "p2_bill": {
+      "bill_date": "05/01/2025",
+      "admission_date": "02/01/2025",
+      "discharge_date": "05/01/2025",
+      "total": "30400",
+      "room_rent_per_day": "3500",
+      "room_days": "3",
+      "hospital_stamp": "yes"
+    }
+  },
+  "history_lines": {
+    "p1_discharge_summary": [
+      "K/C/O HTN on Tab. Amlodipine 5 mg OD.",
+      "Nil significant past medical history.",
+      "No known drug allergies.",
+      "H/o occasional acidity for years"
+    ],
+    "p2_bill": []
+  },
+  "issues": [
+    {
+      "kind": "ped_phrase",
+      "page_id": "p1_discharge_summary",
+      "field": "history_lines"
+    }
+  ],
+  "bill_lines": {
+    "p2_bill": [
+      [
+        "Room Charges (Semi-Private, 3 days @ ₹ 3,500/day)",
+        "10500"
+      ],
+      [
+        "Nursing & Ward Care Charges",
+        "5200"
+      ],
+      [
+        "Doctor Consultation & Inpatient Visits",
+        "3500"
+      ],
+      [
+        "IV Antibiotics & Therapeutic Medications",
+        "8200"
+      ],
+      [
+        "Ultrasound Whole Abdomen",
+        "3000"
+      ]
+    ]
+  }
+}

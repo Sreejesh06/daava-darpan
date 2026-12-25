@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check a family's papers · Daava-Darpan</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..600&family=Geist+Mono:wght@400;500&family=Hanken+Grotesk:wght@400;500;600&family=Newsreader:ital,opsz,wght@1,6..72,400&display=swap">
+<link rel="stylesheet" href="/static/css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="page">
+  <div class="sky" data-sky style="height:220px"></div>
+  <header class="wrap site-head" style="--col:1180px">
+    <a class="brand" href="/" aria-label="Daava-Darpan home"><span data-icon="mirror"></span>Daava-Darpan</a>
+    <nav class="nav" aria-label="Main">
+      <a href="/check" aria-current="page">Check papers</a>
+      <a href="/how" class="hide-sm">How it reads</a>
+      <a href="/sources" class="hide-sm">Sources</a>
+    </nav>
+  </header>
+
+  <main id="main" class="wrap" style="--col:1180px">
+    <div class="app-head">
+      <p class="label">Check papers</p>
+      <h1 class="h2" style="font-size:clamp(30px,4.4vw,44px)">Pick a family, <em>see their list.</em></h1>
+      <p class="lead" style="margin-top:8px">Each sample family has a synthetic discharge summary, bill and sometimes a prescription, made with known problems planted in them. Open one and read what Daava-Darpan would tell them.</p>
+    </div>
+
+    <div class="app-grid">
+      <aside class="panel" aria-label="Choose papers">
+        <div class="panel-body">
+          <div class="segmented" role="tablist" aria-label="Source of papers">
+            <button role="tab" id="tab-samples" aria-selected="true" aria-controls="pane-samples">Sample families</button>
+            <button role="tab" id="tab-photos" aria-selected="false" aria-controls="pane-photos">Your photos</button>
+          </div>
+
+          <div id="pane-samples" role="tabpanel" aria-labelledby="tab-samples">
+            <ul class="family-list" id="featured" aria-live="polite">
+              <li><div class="skel"></div><div class="skel" style="width:60%"></div></li>
+            </ul>
+            <details class="more" id="more">
+              <summary>All sample families</summary>
+              <ul class="family-list" id="all" style="margin-top:8px"></ul>
+            </details>
+          </div>
+
+          <div id="pane-photos" role="tabpanel" aria-labelledby="tab-photos" hidden>
+            <form id="photo-form" novalidate>
+              <div class="field">
+                <label for="policy">Your policy</label>
+                <select id="policy" name="policy"></select>
+              </div>
+              <div class="field">
+                <span class="lbl" id="photos-label">Photos, in page order</span>
+                <label class="drop" id="drop" for="file">
+                  <span data-icon="scroll"></span>
+                  <b>Add photos of the papers</b>
+                  <span>JPEG or PNG, one page per photo, up to 12</span>
+                </label>
+                <input id="file" type="file" accept="image/jpeg,image/png" multiple class="sr-only" aria-labelledby="photos-label">
+                <ul class="photo-list" id="photo-list"></ul>
+              </div>
+              <button class="btn" type="submit" id="photo-submit" style="width:100%" disabled>Check these papers</button>
+              <p class="note" id="photo-note">Photos are read on this server and not kept after the check.</p>
+            </form>
+          </div>
+        </div>
+      </aside>
+
+      <section class="workspace" aria-live="polite" aria-busy="false" id="workspace" style="padding:0">
+        <div class="empty" id="empty">
+          <span data-icon="mirror"></span>
+          <h3>No papers open yet</h3>
+          <p>Choose a sample family on the left. Their pages appear here, then the list a family would take to the counter.</p>
+        </div>
+      </section>
+    </div>
+
+    <footer class="site-foot">
+      <div class="foot-cols">
+        <div><h4>Reads with</h4><p>Patram 1.5 by BharatGen<br>Rules in plain Python</p></div>
+        <div><h4>Made for</h4><p>Families at the discharge counter<br>and the desks that file for them</p></div>
+        <div><h4>Find it</h4><p><a href="/how">How it reads</a> · <a href="/sources">Sources</a><br><a href="https://github.com/Sreejesh06/daava-darpan" rel="noopener">GitHub ↗</a></p></div>
+      </div>
+      <p class="fine">Every document on this site is synthetic. This is a list of questions to ask, not legal or medical advice.</p>
+    </footer>
+  </main>
+  <div class="ground" data-ground></div>
+</div>
+
+<dialog class="viewer" id="viewer" aria-label="Page image">
+  <div class="bar"><span id="viewer-title">Page</span><button class="icon-btn" id="viewer-close" aria-label="Close">✕</button></div>
+  <img id="viewer-img" alt="">
+</dialog>
+
+<script src="/static/js/pixel.js" defer></script>
+<script src="/static/js/check.js" defer></script>
+</body>
+</html>

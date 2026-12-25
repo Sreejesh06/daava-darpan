@@ -1,0 +1,72 @@
+{
+  "pack_id": "pack_026_photo",
+  "condition": "simulated_photo",
+  "pages": {
+    "p1_discharge_summary": {
+      "patient_name": "Ananya Demo",
+      "admission_date": "25/08/2025",
+      "discharge_date": "30/08/2025",
+      "diagnosis": "Acute Gastroenteritis with Severe Dehydration",
+      "onset": "7 days",
+      "hospital_stamp": "yes",
+      "doctor_signature": "yes"
+    },
+    "p2_bill": {
+      "bill_date": "30/08/2025",
+      "admission_date": "25/08/2025",
+      "discharge_date": "30/08/2025",
+      "total": "38400",
+      "room_rent_per_day": "3000",
+      "room_days": "5",
+      "hospital_stamp": "yes"
+    },
+    "p3_prescription": {
+      "prescription_date": "30/08/2025",
+      "doctor_signature": "no"
+    }
+  },
+  "history_lines": {
+    "p1_discharge_summary": [
+      "Nil significant past medical history.",
+      "Non-smoker, no regular medication."
+    ],
+    "p2_bill": [],
+    "p3_prescription": []
+  },
+  "issues": [
+    {
+      "kind": "missing_signature",
+      "page_id": "p3_prescription",
+      "field": "doctor_signature"
+    },
+    {
+      "kind": "bill_total_mismatch",
+      "page_id": "p2_bill",
+      "field": "total"
+    }
+  ],
+  "bill_lines": {
+    "p2_bill": [
+      [
+        "Room Charges (Semi-Private, 5 days @ ₹ 3,000/day)",
+        "15000"
+      ],
+      [
+        "Pharmacy & Surgical Supplies",
+        "7400"
+      ],
+      [
+        "IV Antibiotics & Therapeutic Medications",
+        "6500"
+      ],
+      [
+        "Doctor Consultation & Inpatient Visits",
+        "4500"
+      ],
+      [
+        "Ultrasound Whole Abdomen",
+        "2500"
+      ]
+    ]
+  }
+}

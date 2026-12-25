@@ -1,0 +1,66 @@
+{
+  "pack_id": "pack_017_photo",
+  "condition": "simulated_photo",
+  "pages": {
+    "p1_discharge_summary": {
+      "patient_name": "Aarav Sample",
+      "admission_date": "01/09/2026",
+      "discharge_date": "04/09/2026",
+      "diagnosis": "Acute Gastroenteritis with Severe Dehydration",
+      "onset": "10 days",
+      "hospital_stamp": "yes",
+      "doctor_signature": "no"
+    },
+    "p2_bill": {
+      "bill_date": "04/09/2026",
+      "admission_date": "01/09/2026",
+      "discharge_date": "04/09/2026",
+      "total": "43000",
+      "room_rent_per_day": "2500",
+      "room_days": "3",
+      "hospital_stamp": "yes"
+    }
+  },
+  "history_lines": {
+    "p1_discharge_summary": [
+      "Nil significant past medical history.",
+      "No known drug allergies."
+    ],
+    "p2_bill": []
+  },
+  "issues": [
+    {
+      "kind": "missing_signature",
+      "page_id": "p1_discharge_summary",
+      "field": "doctor_signature"
+    }
+  ],
+  "bill_lines": {
+    "p2_bill": [
+      [
+        "Room Charges (Semi-Private, 3 days @ ₹ 2,500/day)",
+        "7500"
+      ],
+      [
+        "IV Antibiotics & Therapeutic Medications",
+        "8200"
+      ],
+      [
+        "Procedure & Consumables Charges",
+        "12000"
+      ],
+      [
+        "Doctor Consultation & Inpatient Visits",
+        "6000"
+      ],
+      [
+        "Pharmacy & Surgical Supplies",
+        "5800"
+      ],
+      [
+        "Ultrasound Whole Abdomen",
+        "3500"
+      ]
+    ]
+  }
+}

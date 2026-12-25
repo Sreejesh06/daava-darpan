@@ -1,0 +1,67 @@
+{
+  "pack_id": "pack_011",
+  "condition": "render",
+  "pages": {
+    "p1_discharge_summary": {
+      "patient_name": "Priya Specimen",
+      "admission_date": "18/11/2024",
+      "discharge_date": "21/11/2024",
+      "diagnosis": "Enteric Fever with High-Grade Fever",
+      "onset": "10 days",
+      "hospital_stamp": "yes",
+      "doctor_signature": "yes"
+    },
+    "p2_bill": {
+      "bill_date": "21/11/2024",
+      "admission_date": "18/11/2024",
+      "discharge_date": "21/11/2024",
+      "total": "54600",
+      "room_rent_per_day": "7500",
+      "room_days": "3",
+      "hospital_stamp": "yes"
+    }
+  },
+  "history_lines": {
+    "p1_discharge_summary": [
+      "Nil significant past medical history.",
+      "Non-smoker, no regular medication.",
+      "k/c/o hypertension for 5 yrs"
+    ],
+    "p2_bill": []
+  },
+  "issues": [
+    {
+      "kind": "room_rent_over_limit",
+      "page_id": "p2_bill",
+      "field": "room_rent_per_day"
+    }
+  ],
+  "bill_lines": {
+    "p2_bill": [
+      [
+        "Room Charges (Semi-Private, 3 days @ ₹ 7,500/day)",
+        "22500"
+      ],
+      [
+        "IV Antibiotics & Therapeutic Medications",
+        "10500"
+      ],
+      [
+        "Procedure & Consumables Charges",
+        "7500"
+      ],
+      [
+        "Doctor Consultation & Inpatient Visits",
+        "4500"
+      ],
+      [
+        "Pharmacy & Surgical Supplies",
+        "7400"
+      ],
+      [
+        "Complete Blood Count & Biochemical Panel",
+        "2200"
+      ]
+    ]
+  }
+}

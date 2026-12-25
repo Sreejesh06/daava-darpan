@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How it reads a page · Daava-Darpan</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..600&family=Geist+Mono:wght@400;500&family=Hanken+Grotesk:wght@400;500;600&family=Newsreader:ital,opsz,wght@1,6..72,400&display=swap">
+<link rel="stylesheet" href="/static/css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="page">
+  <div class="sky" data-sky style="height:220px"></div>
+  <header class="wrap site-head">
+    <a class="brand" href="/" aria-label="Daava-Darpan home"><span data-icon="mirror"></span>Daava-Darpan</a>
+    <nav class="nav" aria-label="Main">
+      <a href="/check">Check papers</a>
+      <a href="/how" aria-current="page">How it reads</a>
+      <a href="/sources" class="hide-sm">Sources</a>
+    </nav>
+  </header>
+
+  <main id="main" class="wrap">
+    <section class="hero" style="padding-top:64px">
+      <p class="label">How it reads</p>
+      <h1 class="display" style="font-size:clamp(34px,5.4vw,52px)">Read twice. Trust only what agrees. <em>Never fill a gap.</em></h1>
+      <p class="lead">A wrong value on a claim list is worse than none: it sends a family to argue about a line that was never there. So Daava-Darpan is built to say “could not read” far sooner than it guesses.</p>
+    </section>
+
+    <div class="prose">
+      <h2>1 · Two independent reads</h2>
+      <p>Patram 1.5 looks at each page twice with two different requests. Read A asks for the fields as JSON. Read B asks for the same fields as plain <code>label: value</code> lines. Both answers are normalised the same way: dates to DD/MM/YYYY, rupee amounts to digits, stamps and signatures to yes or no.</p>
+
+      <h2>2 · A gate on every value</h2>
+      <p>Each value then gets one of three marks:</p>
+    </div>
+    <div class="gate">
+      <div class="paper"><span class="status accept">Both reads agree</span><p>The value is used by the checks.</p></div>
+      <div class="paper"><span class="status review">Reads disagree</span><p>Not used. The family is asked to look at that line on the paper.</p></div>
+      <div class="paper"><span class="status abstain">Could not read</span><p>Not used and never guessed. It goes to the top of the list.</p></div>
+    </div>
+    <div class="prose">
+      <p>If the model answers with a sentence such as “the field is present but blank”, that is treated as unreadable, not as a value. Every raw answer is kept, so any report can be replayed later without a GPU and checked line by line.</p>
+
+      <h2>3 · Fixed rules with a source</h2>
+      <p>The checks are plain Python, not a language model. Each one takes values that passed the gate, compares them with the family's policy schedule, and writes one short sentence: what to ask, and whom. The same papers always give the same list.</p>
+      <ul>
+        <li><b>Past illness.</b> History lines like “k/c/o hypertension for 5 yrs” are compared with cover start, the waiting period and declared conditions. Lines about family members, and negations such as “no history of”, are left out.</li>
+        <li><b>Room rent.</b> When the room costs more than the cap, the list estimates the share of doctor and nursing fees that may be cut, and names the charges that should not be.</li>
+        <li><b>Dates, totals, stamps, signatures, tests-only admissions.</b> Compared across pages and against the bill lines.</li>
+      </ul>
+
+      <h2>4 · What has been measured</h2>
+      <p>Patram 1.5 read 60 synthetic claim packs on a free Kaggle GPU: 30 rendered packs with known problems planted in them, and a photographed copy of each. Every raw answer was recorded, so anyone can replay the run without a GPU and get the same numbers.</p>
+    </div>
+    <div class="table-wrap numbers" style="max-width:720px;margin-top:18px">
+      <table>
+        <thead><tr><th scope="col">Patram 1.5 reading the pages</th><th scope="col">Result</th><th scope="col">What it means</th></tr></thead>
+        <tbody>
+          <tr><td>Values read correctly</td><td class="v">922 of 928</td><td>99.4%. None went to review or “could not read”</td></tr>
+          <tr><td>Planted problems caught</td><td class="v">60 of 66</td><td>All six misses are missing signatures; every other kind was caught</td></tr>
+          <tr><td>Flags that were real</td><td class="v">60 of 60</td><td>Every action point matched a planted problem</td></tr>
+          <tr><td>Clean packs with a false flag</td><td class="v">0 of 20</td><td>Families with nothing wrong were told so</td></tr>
+          <tr><td>Time per page</td><td class="v">24 s</td><td>Two reads on one T4 GPU, 4-bit weights</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="prose">
+      <p class="small" style="margin-top:12px">The six wrong values are all the same case: a prescription with a blank signature line under the printed doctor’s name and a “Doctor Signature” caption. Patram answered “signed” both times, so the two reads agreed and the gate let it through. The photographed copies scored the same as the rendered pages, which says the simulated photos are easier than a real phone photo. Small samples: 60 of 66 is consistent with a true rate between about 82% and 96% at 95% confidence.</p>
+      <p>The rules were also scored with each pack’s answer key in place of the model, to show what they catch when every value is read right.</p>
+    </div>
+    <div class="table-wrap numbers" style="max-width:720px;margin-top:18px">
+      <table>
+        <thead><tr><th scope="col">With a perfect reader</th><th scope="col">Result</th><th scope="col">What it means</th></tr></thead>
+        <tbody>
+          <tr><td>Planted problems caught</td><td class="v">33 of 33</td><td>The ceiling the rules allow</td></tr>
+          <tr><td>Held-out wording, problems caught</td><td class="v">39 of 39</td><td>Different phrasing, which no rule was tuned on</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="prose">
+
+      <h2>5 · What it does not do yet</h2>
+      <ul>
+        <li>Tell a blank signature line from a signed one when the doctor’s name is printed under it. Check that one by eye.</li>
+        <li>Read discharge papers in Indian languages other than English.</li>
+        <li>Promise the same accuracy on real phone photos: they have not been measured yet.</li>
+        <li>Check exclusions beyond pre-existing diseases, room rent and tests-only admissions.</li>
+        <li>Know your real policy without its schedule: shipped policies here are synthetic examples.</li>
+      </ul>
+      <div class="actions"><a class="btn" href="/check">Try a sample family →</a><a class="link-arrow" href="/sources">See the sources <span>→</span></a></div>
+    </div>
+
+    <footer class="site-foot">
+      <div class="foot-cols">
+        <div><h4>Reads with</h4><p>Patram 1.5 by BharatGen<br>Rules in plain Python</p></div>
+        <div><h4>Made for</h4><p>Families at the discharge counter<br>and the desks that file for them</p></div>
+        <div><h4>Find it</h4><p><a href="/check">Check papers</a> · <a href="/sources">Sources</a><br><a href="https://github.com/Sreejesh06/daava-darpan" rel="noopener">GitHub ↗</a></p></div>
+      </div>
+      <p class="fine">Every document on this site is synthetic. This is a list of questions to ask, not legal or medical advice.</p>
+    </footer>
+  </main>
+  <div class="ground" data-ground></div>
+</div>
+<script src="/static/js/pixel.js" defer></script>
+</body>
+</html>

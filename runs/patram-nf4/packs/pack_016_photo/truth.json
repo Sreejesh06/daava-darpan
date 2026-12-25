@@ -1,0 +1,78 @@
+{
+  "pack_id": "pack_016_photo",
+  "condition": "simulated_photo",
+  "pages": {
+    "p1_discharge_summary": {
+      "patient_name": "Rohan Placeholder",
+      "admission_date": "22/07/2025",
+      "discharge_date": "24/07/2025",
+      "diagnosis": "Uncontrolled Type 2 Diabetes Mellitus",
+      "onset": "5 yrs",
+      "hospital_stamp": "no",
+      "doctor_signature": "yes"
+    },
+    "p2_bill": {
+      "bill_date": "24/07/2025",
+      "admission_date": "22/07/2025",
+      "discharge_date": "24/07/2025",
+      "total": "39700",
+      "room_rent_per_day": "4000",
+      "room_days": "2",
+      "hospital_stamp": "yes"
+    },
+    "p3_prescription": {
+      "prescription_date": "24/07/2025",
+      "doctor_signature": "yes"
+    }
+  },
+  "history_lines": {
+    "p1_discharge_summary": [
+      "Patient is a 58 years male, non-smoker.",
+      "Not a k/c/o asthma.",
+      "k/c/o hypothyroidism for 7 yrs on regular tablets"
+    ],
+    "p2_bill": [],
+    "p3_prescription": []
+  },
+  "issues": [
+    {
+      "kind": "missing_stamp",
+      "page_id": "p1_discharge_summary",
+      "field": "hospital_stamp"
+    },
+    {
+      "kind": "onset_before_policy",
+      "page_id": "p1_discharge_summary",
+      "field": "onset"
+    },
+    {
+      "kind": "ped_phrase",
+      "page_id": "p1_discharge_summary",
+      "field": "history_lines"
+    }
+  ],
+  "bill_lines": {
+    "p2_bill": [
+      [
+        "Room Charges (Semi-Private, 2 days @ ₹ 4,000/day)",
+        "8000"
+      ],
+      [
+        "Procedure & Consumables Charges",
+        "16500"
+      ],
+      [
+        "IV Antibiotics & Therapeutic Medications",
+        "8200"
+      ],
+      [
+        "Nursing & Ward Care Charges",
+        "5200"
+      ],
+      [
+        "Complete Blood Count & Biochemical Panel",
+        "1800"
+      ]
+    ]
+  }
+}

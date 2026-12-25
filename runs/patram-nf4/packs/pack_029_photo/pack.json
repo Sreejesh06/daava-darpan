@@ -1,0 +1,21 @@
+{
+  "pack_id": "pack_029_photo",
+  "pages": [
+    {
+      "page_id": "p1_discharge_summary",
+      "kind": "discharge_summary",
+      "image": "p1_discharge_summary.png"
+    },
+    {
+      "page_id": "p2_bill",
+      "kind": "bill",
+      "image": "p2_bill.png"
+    },
+    {
+      "page_id": "p3_prescription",
+      "kind": "prescription",
+      "image": "p3_prescription.png"
+    }
+  ],
+  "policy_uin": "SAMPLE-HEALTH-003"
+}

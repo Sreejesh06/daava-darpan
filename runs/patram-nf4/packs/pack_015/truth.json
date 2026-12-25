@@ -1,0 +1,72 @@
+{
+  "pack_id": "pack_015",
+  "condition": "render",
+  "pages": {
+    "p1_discharge_summary": {
+      "patient_name": "Meera Testcase",
+      "admission_date": "16/12/2025",
+      "discharge_date": "19/12/2025",
+      "diagnosis": "Acute Appendicitis (Laparoscopic Appendectomy)",
+      "onset": "3 days",
+      "hospital_stamp": "yes",
+      "doctor_signature": "yes"
+    },
+    "p2_bill": {
+      "bill_date": "19/12/2025",
+      "admission_date": "16/12/2025",
+      "discharge_date": "19/12/2025",
+      "total": "37000",
+      "room_rent_per_day": "3000",
+      "room_days": "3",
+      "hospital_stamp": "yes"
+    },
+    "p3_prescription": {
+      "prescription_date": "19/12/2025",
+      "doctor_signature": "yes"
+    }
+  },
+  "history_lines": {
+    "p1_discharge_summary": [
+      "Nil significant past medical history.",
+      "Non-smoker, no regular medication.",
+      "H/o bronchial asthma since 6 years"
+    ],
+    "p2_bill": [],
+    "p3_prescription": []
+  },
+  "issues": [
+    {
+      "kind": "ped_phrase",
+      "page_id": "p1_discharge_summary",
+      "field": "history_lines"
+    }
+  ],
+  "bill_lines": {
+    "p2_bill": [
+      [
+        "Room Charges (Semi-Private, 3 days @ ₹ 3,000/day)",
+        "9000"
+      ],
+      [
+        "Doctor Consultation & Inpatient Visits",
+        "3500"
+      ],
+      [
+        "IV Antibiotics & Therapeutic Medications",
+        "10500"
+      ],
+      [
+        "Pharmacy & Surgical Supplies",
+        "5800"
+      ],
+      [
+        "Nursing & Ward Care Charges",
+        "5200"
+      ],
+      [
+        "Ultrasound Whole Abdomen",
+        "3000"
+      ]
+    ]
+  }
+}

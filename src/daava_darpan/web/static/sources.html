@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sources · Daava-Darpan</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..600&family=Geist+Mono:wght@400;500&family=Hanken+Grotesk:wght@400;500;600&family=Newsreader:ital,opsz,wght@1,6..72,400&display=swap">
+<link rel="stylesheet" href="/static/css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="page">
+  <div class="sky" data-sky style="height:220px"></div>
+  <header class="wrap site-head">
+    <a class="brand" href="/" aria-label="Daava-Darpan home"><span data-icon="mirror"></span>Daava-Darpan</a>
+    <nav class="nav" aria-label="Main">
+      <a href="/check">Check papers</a>
+      <a href="/how" class="hide-sm">How it reads</a>
+      <a href="/sources" aria-current="page">Sources</a>
+    </nav>
+  </header>
+
+  <main id="main" class="wrap">
+    <section class="hero" style="padding-top:64px">
+      <p class="label">Sources</p>
+      <h1 class="display" style="font-size:clamp(34px,5.4vw,52px)">Every point on the list <em>comes from a rule you can read.</em></h1>
+      <p class="lead">These are the regulations the checks follow, and the policy clauses a report quotes. Wording on this page is summarised unless it is in quotation marks.</p>
+    </section>
+
+    <section aria-labelledby="regs" style="padding-top:56px">
+      <p class="label" id="regs">Regulations</p>
+      <div class="prose" style="max-width:none">
+        <div class="source">
+          <h3>Who sends the papers to the insurer</h3>
+          <span class="ref">IRDAI Master Circular on Health Insurance, IRDAI/HLT/CIR/PRO/84/5/2024, page 9</span>
+          <blockquote>“Policyholder shall not be required to submit the documents.”</blockquote>
+          <p>Insurers and TPAs collect claim documents from the hospital. That is why the family's only chance to read them is at the counter.</p>
+        </div>
+        <div class="source">
+          <h3>Which charges a room-rent cut cannot touch</h3>
+          <span class="ref">IRDAI/HLT/REG/CIR/151/06/2020, paragraphs 3 to 7</span>
+          <p>When the room costs more than the policy allows, associated medical expenses may be cut in proportion. Pharmacy, consumables, implants, medical devices and diagnostics may not, and there is no proportionate cut on ICU charges.</p>
+        </div>
+        <div class="source">
+          <h3>How long a pre-existing disease can wait</h3>
+          <span class="ref">IRDAI (Insurance Products) Regulations 2024, Schedule III, paragraphs 1.6 and 7</span>
+          <p>A pre-existing disease is one found within 36 months before the policy. The waiting period for a disclosed pre-existing disease is at most 36 months. Policies issued under older rules could wait up to 48 months, so the checks accept either.</p>
+        </div>
+        <div class="source">
+          <h3>When an insurer can no longer contest non-disclosure</h3>
+          <span class="ref">IRDAI (Insurance Products) Regulations 2024, Schedule III, paragraph 8</span>
+          <p>After 60 months of continuous cover, including portability and migration, a claim cannot be contested for non-disclosure except for established fraud. It applies to the sum insured of the first policy; policy limits still apply.</p>
+        </div>
+        <div class="source">
+          <h3>Admissions only for tests</h3>
+          <span class="ref">Standard exclusion Excl04 (a)</span>
+          <blockquote>“Expenses related to any admission primarily for diagnostics and evaluation purposes only are excluded.”</blockquote>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="pols" style="padding-top:64px">
+      <p class="label" id="pols">Sample policies</p>
+      <h2 class="h2">The policies a sample family can hold.</h2>
+      <p class="lead">Synthetic, for testing. A real policy is added as one file with its schedule and the clause pages from the insurer's public wording.</p>
+      <div class="clause-grid" id="policies" aria-live="polite"><div class="skel"></div></div>
+    </section>
+
+    <footer class="site-foot">
+      <div class="foot-cols">
+        <div><h4>Reads with</h4><p>Patram 1.5 by BharatGen<br>Rules in plain Python</p></div>
+        <div><h4>Made for</h4><p>Families at the discharge counter<br>and the desks that file for them</p></div>
+        <div><h4>Find it</h4><p><a href="/check">Check papers</a> · <a href="/how">How it reads</a><br><a href="https://github.com/Sreejesh06/daava-darpan" rel="noopener">GitHub ↗</a></p></div>
+      </div>
+      <p class="fine">Every document on this site is synthetic. This is a list of questions to ask, not legal or medical advice.</p>
+    </footer>
+  </main>
+  <div class="ground" data-ground></div>
+</div>
+<script src="/static/js/pixel.js" defer></script>
+<script>
+  (async () => {
+    const box = document.getElementById("policies");
+    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+    try {
+      const res = await fetch("/api/policies");
+      if (!res.ok) throw new Error();
+      const { policies } = await res.json();
+      box.replaceChildren(...policies.map((p, i) => {
+        const card = el("article", "paper" + (i % 2 ? " tilt-r" : " tilt-l"));
+        card.append(el("span", "tape"), el("h3", null, p.product), el("p", "small", `${p.uin} · cover from ${p.first_inception_date || p.start_date}`));
+        const facts = el("p", "small");
+        const cap = p.room_rent_limit_per_day ? `Rs ${p.room_rent_limit_per_day.toLocaleString("en-IN")} a day` : "no cap";
+        facts.textContent = `Room rent ${cap} · ${p.ped_waiting_months}-month wait` + (p.declared_conditions.length ? ` · declared: ${p.declared_conditions.join(", ")}` : "");
+        const ul = el("ul");
+        p.clauses.forEach((c) => { const li = el("li"); li.append(el("b", null, `${c.id} · p.${c.page}`), document.createTextNode(` ${c.title}`)); ul.append(li); });
+        card.append(facts, ul);
+        return card;
+      }));
+    } catch { box.replaceChildren(el("p", "note warn", "The sample policies could not be loaded.")); }
+  })();
+</script>
+</body>
+</html>

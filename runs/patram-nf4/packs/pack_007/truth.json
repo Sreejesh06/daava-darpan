@@ -1,0 +1,65 @@
+{
+  "pack_id": "pack_007",
+  "condition": "render",
+  "pages": {
+    "p1_discharge_summary": {
+      "patient_name": "Divya Fiction",
+      "admission_date": "12/12/2025",
+      "discharge_date": "17/12/2025",
+      "diagnosis": "Acute Dengue Fever with Thrombocytopenia",
+      "onset": "5 days",
+      "hospital_stamp": "yes",
+      "doctor_signature": "yes"
+    },
+    "p2_bill": {
+      "bill_date": "17/12/2025",
+      "admission_date": "12/12/2025",
+      "discharge_date": "17/12/2025",
+      "total": "48400",
+      "room_rent_per_day": "3500",
+      "room_days": "5",
+      "hospital_stamp": "yes"
+    },
+    "p3_prescription": {
+      "prescription_date": "17/12/2025",
+      "doctor_signature": "yes"
+    }
+  },
+  "history_lines": {
+    "p1_discharge_summary": [
+      "Nil significant past medical history.",
+      "Non-smoker, no regular medication."
+    ],
+    "p2_bill": [],
+    "p3_prescription": []
+  },
+  "issues": [],
+  "bill_lines": {
+    "p2_bill": [
+      [
+        "Room Charges (Semi-Private, 5 days @ ₹ 3,500/day)",
+        "17500"
+      ],
+      [
+        "Procedure & Consumables Charges",
+        "12000"
+      ],
+      [
+        "Nursing & Ward Care Charges",
+        "3000"
+      ],
+      [
+        "Doctor Consultation & Inpatient Visits",
+        "6000"
+      ],
+      [
+        "Pharmacy & Surgical Supplies",
+        "7400"
+      ],
+      [
+        "Ultrasound Whole Abdomen",
+        "2500"
+      ]
+    ]
+  }
+}

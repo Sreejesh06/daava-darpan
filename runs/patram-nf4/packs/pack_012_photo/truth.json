@@ -1,0 +1,56 @@
+{
+  "pack_id": "pack_012_photo",
+  "condition": "simulated_photo",
+  "pages": {
+    "p1_discharge_summary": {
+      "patient_name": "Kabir Example",
+      "admission_date": "02/07/2026",
+      "discharge_date": "06/07/2026",
+      "diagnosis": "Community-Acquired Pneumonia",
+      "onset": "2 weeks",
+      "hospital_stamp": "yes",
+      "doctor_signature": "yes"
+    },
+    "p2_bill": {
+      "bill_date": "06/07/2026",
+      "admission_date": "02/07/2026",
+      "discharge_date": "06/07/2026",
+      "total": "43400",
+      "room_rent_per_day": "3500",
+      "room_days": "4",
+      "hospital_stamp": "yes"
+    }
+  },
+  "history_lines": {
+    "p1_discharge_summary": [
+      "No known comorbidities.",
+      "No known drug allergies."
+    ],
+    "p2_bill": []
+  },
+  "issues": [],
+  "bill_lines": {
+    "p2_bill": [
+      [
+        "Room Charges (Semi-Private, 4 days @ ₹ 3,500/day)",
+        "14000"
+      ],
+      [
+        "Procedure & Consumables Charges",
+        "16500"
+      ],
+      [
+        "IV Antibiotics & Therapeutic Medications",
+        "6500"
+      ],
+      [
+        "Pharmacy & Surgical Supplies",
+        "4200"
+      ],
+      [
+        "Complete Blood Count & Biochemical Panel",
+        "2200"
+      ]
+    ]
+  }
+}
