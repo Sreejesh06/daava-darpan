@@ -40,6 +40,31 @@ The photo copies scored the same as the rendered pages, so the simulated photos 
 real ones. With each pack's answer key in place of the model, the rules catch 33 of 33 planted
 issues (39 of 39 on held-out wording).
 
+### Public benchmark: receipts
+
+There is no public test set of Indian discharge papers, and real medical records cannot be used,
+so the two bill fields the checker relies on, the date and the total, were measured on public
+receipt test sets: SROIE (347 receipts) and CORD v2 (100). Same bill prompts as the checker,
+same Kaggle T4, against Tesseract OCR with simple keyword rules. Run, raw answers and per-receipt
+results: [`runs/receipts-nf4`](runs/receipts-nf4).
+
+| Total, 442 receipts | Read right | Wrong among values given |
+| --- | --- | --- |
+| Patram, two reads | 95.9% (93.7% to 97.4%) | 7 of 431 (1.6%) |
+| Patram, one read (A) | 96.6% | 14 of 441 (3.2%) |
+| Tesseract + rules | 28.5% | 129 of 255 (50.6%) |
+
+Dates on SROIE: 95.4% read right with two reads, 69.2% with Tesseract. Requiring both reads to
+agree halves the wrong totals that get through and sends 10 more receipts to a person; it cannot
+catch a digit both reads misread the same way, which is what 8 of its 12 accepted mistakes
+are. Seconds per receipt: 23.6 for Patram, 1.1 for Tesseract.
+
+### Cost
+
+At $0.526 an hour for one T4 (AWS g4dn.xlarge on demand, as listed on instances.vantage.sh on
+25 Dec 2026), 27.4 s a claim page is about $4.00 per 1,000 pages, roughly two rupees for a
+five-page hospital stay. Kaggle's free T4 quota covers about 3,900 pages a week.
+
 ## Layout
 
 ```
