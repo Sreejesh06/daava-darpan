@@ -165,7 +165,7 @@ def main(argv: list[str] | None = None) -> int:
     flags = check_pack(readings, policy)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(render_report(flags, policy, pages, not_checked), encoding="utf-8")
-    print(f"Wrote {args.out}: {len(pages)} pages, {len(flags)} flags.")
+    print(f"Wrote {args.out}: {_plural(len(pages), 'page')}, {_plural(len(flags), 'flag')}.")
     return 0
 
 

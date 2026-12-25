@@ -80,6 +80,12 @@ def test_replay_writes_the_same_report_as_the_pack_command(family, tmp_path):
     assert html == from_pack.read_text(encoding="utf-8")
 
 
+def test_summary_line_counts_in_words(family, capsys):
+    assert check.main(_args(family)) == 0
+    out = capsys.readouterr().out
+    assert ": 2 pages, 1 flag." in out, out
+
+
 def test_policy_can_be_a_yaml_path_and_kind_a_short_name(family):
     path = POLICY_DIR / f"{family['policy']}.yaml"
     kinds = family["kinds"].replace("discharge_summary", "summary").upper()
