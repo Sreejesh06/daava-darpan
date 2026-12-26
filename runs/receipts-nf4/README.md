@@ -16,7 +16,9 @@ pinned revisions. Nothing was trained or tuned on these sets.
 
 - `recordings/patram-nf4.jsonl`: every raw Patram answer with its timing, keyed by image hash
   and prompt.
-- `recordings/tesseract.jsonl`: every Tesseract text with its timing.
+- `recordings/tesseract.jsonl`: every Tesseract text with its timing. People's names, such as
+  those after "Cashier" or "Salesperson", are replaced with `X`, and email addresses with
+  `[email]`; digits are kept, and every date and total the baseline reads is unchanged.
 - `results/receipts/`: both sets together; `results/sroie/`, `results/cord/`: each set alone.
   `metrics.md` is the table, `metrics.json` the same with intervals, `receipts.jsonl` the value
   each method gave for each receipt.
