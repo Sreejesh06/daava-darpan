@@ -317,3 +317,15 @@ the Paramount TPA Standard Discharge Card, MediKloud's discharge summary format 
 example, a fictional patient), and SmartDoc-QA by Nayef, Luqman, Prum, Eskenazi, Chazalon and
 Ogier ([zenodo.org/records/5293201](https://zenodo.org/records/5293201), CC BY 4.0). They are
 downloaded at run time and not copied here.
+
+The receipt benchmark uses SROIE (Huang et al., ICDAR 2019 Robust Reading Challenge on Scanned
+Receipts OCR and Information Extraction; no licence stated, used for evaluation only) and CORD
+v2 (Park et al., "CORD: A Consolidated Receipt Dataset for Post-OCR Parsing", NeurIPS 2019
+Document Intelligence Workshop, [github.com/clovaai/cord](https://github.com/clovaai/cord), CC BY
+4.0), test splits only. Nothing is trained on any of these sets. In the recorded Tesseract text,
+people's names (cashiers, salespeople, one name printed atop two receipts) are replaced with `X`
+and email addresses with `[email]`; no date or total read by the baseline changes.
+
+The model is BharatGen's Patram 1.5 ([bharatgenai/Patram1.5-7B](https://huggingface.co/bharatgenai/Patram1.5-7B),
+Apache 2.0), quantised to 4-bit nf4 when loaded; its weights are not copied here. Tesseract OCR
+is Apache 2.0.
