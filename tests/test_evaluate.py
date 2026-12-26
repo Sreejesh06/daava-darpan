@@ -1004,3 +1004,27 @@ def test_oracle_cli_catches_every_issue_with_no_false_flags(
     assert capsys.readouterr().out.startswith("## oracle\n")
 
     assert ev.main(["--packs", str(packs), "--out", str(out), "--oracle", "--live"]) == 1
+
+
+@pytest.mark.parametrize(
+    ("read", "matches"),
+    [
+        ("No significant past history.", True),
+        (
+            "Significant Past Medical and Surgical History, if any: No significant past history.",
+            True,
+        ),
+        ("History: no significant past history.", True),
+        ("Past history: significant", False),  # a label alone, or another value, is not a match
+        ("Family history: Not significant.", False),
+        ("No significant past history. Smoker.", False),
+    ],
+)
+def test_history_line_matches_with_its_printed_label(read: str, matches: bool) -> None:
+    truth = [ev._line_text("No significant past history.")]
+    assert ev._count_matches(truth, [ev._line_text(read)], allow_label=True) == int(matches)
+
+
+def test_bill_lines_never_match_with_a_label_prefix() -> None:
+    truth = [ev._line_text("Pharmacy|500.00")]
+    assert ev._count_matches(truth, [ev._line_text("Total: Pharmacy|500.00")]) == 0

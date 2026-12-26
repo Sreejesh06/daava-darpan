@@ -470,7 +470,13 @@ def _parse_json_fields(
         if scalar is not None:
             fields[name] = scalar
     hist_raw = by_field.get(_HISTORY)
-    history = [h for h in hist_raw if isinstance(h, str)] if isinstance(hist_raw, list) else []
+    if isinstance(hist_raw, str):  # some reads give the history as one string, not a list
+        hist_raw = hist_raw.splitlines()
+    history = (
+        [h for h in hist_raw if isinstance(h, str) and h.strip()]
+        if isinstance(hist_raw, list)
+        else []
+    )
     return fields, history, _extract_a_bill_lines(by_field.get(_ITEMS))
 
 

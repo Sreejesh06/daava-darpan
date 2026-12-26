@@ -108,13 +108,26 @@ def _issue_matched(issue: schema.PlantedIssue, flags: list[schema.Flag]) -> bool
     return any(f.group != schema.Group.INFO and _flag_hits(issue, f) for f in flags)
 
 
-def _count_matches(truth_lines: list[str], read_lines: list[str]) -> int:
-    """How many true lines a read line equals, each read line used at most once."""
+def _without_label(line: str) -> str | None:
+    """The text after a printed form label ("past history, if any: nil" -> "nil"), or None."""
+    label, sep, rest = line.partition(": ")
+    return rest.strip() if sep and label and rest.strip() else None
+
+
+def _count_matches(truth_lines: list[str], read_lines: list[str], allow_label: bool = False) -> int:
+    """How many true lines a read line equals, each read line used at most once.
+
+    With allow_label, a read line also equals a true line when it is that line after the
+    form's printed label and a colon, as a reader copies a filled form row.
+    """
     remaining = list(read_lines)
     matched = 0
     for line in truth_lines:
-        if line in remaining:
-            remaining.remove(line)
+        hit = next((r for r in remaining if r == line), None)
+        if hit is None and allow_label:
+            hit = next((r for r in remaining if _without_label(r) == line), None)
+        if hit is not None:
+            remaining.remove(hit)
             matched += 1
     return matched
 
@@ -126,7 +139,7 @@ def _score_lines(stats: _PackStats, truth: schema.PackTruth, reading: schema.Pag
         _line_text(v.text) for v in reading.history_lines if v.status == accept and v.text
     ]
     stats.n_history += len(true_history)
-    stats.n_history_matched += _count_matches(true_history, read_history)
+    stats.n_history_matched += _count_matches(true_history, read_history, allow_label=True)
 
     true_bill = [
         f"{_line_text(desc)}|{normalise(amount)}"
