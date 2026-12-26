@@ -96,11 +96,27 @@
       </table>
     </div>
     <div class="prose">
+      <p>Then on documents the checks were not built on: ten fictional stays typed onto a discharge card that a TPA publishes for hospitals, a hospital software company’s published three-page sample summary, and 470 phone photos of French shop receipts from the SmartDoc-QA test set, sharp and blurred.</p>
+    </div>
+    <div class="table-wrap numbers" style="max-width:720px;margin-top:18px">
+      <table>
+        <thead><tr><th scope="col">Held-out documents</th><th scope="col">Result</th><th scope="col">What it means</th></tr></thead>
+        <tbody>
+          <tr><td>TPA card: values right</td><td class="v">137 of 138</td><td>Accepted values; 2 more went to review</td></tr>
+          <tr><td>TPA card: problems caught</td><td class="v">7 of 7</td><td>One false flag: a two-page bill stamped only on its last page</td></tr>
+          <tr><td>Sample summary: problems caught</td><td class="v">4 of 5</td><td>Missed one page with no stamp: it saw a stamp that is not there</td></tr>
+          <tr><td>Sharp receipt photos: totals</td><td class="v">117 of 160</td><td>16 wrong, 27 left unread</td></tr>
+          <tr><td>Blurred receipt photos: totals</td><td class="v">74 of 300</td><td>70 wrong: a blurred photo should be retaken, not read</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="prose">
+      <p class="small" style="margin-top:12px">Two fixes came after this run and were scored again from the same recorded answers: keeping history that a read returns as one block of text, and counting a history line read with its printed form label. Before them, the same answers caught 3 of 5 problems on the sample summary. Tesseract with simple English keyword rules read 5 receipt totals right of 470; its rules were not changed for French.</p>
 
       <h2>5 · What it does not do yet</h2>
       <ul>
         <li>Read discharge papers in Indian languages other than English.</li>
-        <li>Promise the same accuracy on real phone photos: they have not been measured yet.</li>
+        <li>Notice a blurred photo and ask for it again: on blurred receipt photos, nearly half the totals it gave were wrong.</li>
         <li>Check exclusions beyond pre-existing diseases, room rent and tests-only admissions.</li>
         <li>Know your real policy without its schedule: shipped policies here are synthetic examples.</li>
       </ul>

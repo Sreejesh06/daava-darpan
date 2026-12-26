@@ -1,0 +1,474 @@
+{
+  "n_packs": 1,
+  "n_boot": 2000,
+  "seed": 0,
+  "overall": {
+    "n_packs": 1,
+    "n_clean_packs": 0,
+    "coverage": {
+      "value": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "n": 10
+    },
+    "accepted_accuracy": {
+      "value": 0.9,
+      "lo": 0.9,
+      "hi": 0.9,
+      "n": 10
+    },
+    "system_accuracy": {
+      "value": 0.9,
+      "lo": 0.9,
+      "hi": 0.9,
+      "n": 10
+    },
+    "wrong_among_accepted": {
+      "value": 0.1,
+      "lo": 0.1,
+      "hi": 0.1,
+      "n": 10
+    },
+    "review_share": {
+      "value": 0.0,
+      "lo": 0.0,
+      "hi": 0.0,
+      "n": 10
+    },
+    "abstain_share": {
+      "value": 0.0,
+      "lo": 0.0,
+      "hi": 0.0,
+      "n": 10
+    },
+    "history_line_recall": {
+      "value": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "n": 1
+    },
+    "bill_line_recall": {
+      "value": null,
+      "lo": null,
+      "hi": null,
+      "n": 0
+    },
+    "issue_recall": {
+      "value": 0.8,
+      "lo": 0.37553462976252533,
+      "hi": 0.9637758913675698,
+      "n": 5
+    },
+    "flag_precision": {
+      "value": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "n": 4
+    },
+    "false_flag_pack_rate": {
+      "value": null,
+      "lo": null,
+      "hi": null,
+      "n": 0
+    },
+    "cannot_read_rate": {
+      "value": null,
+      "lo": null,
+      "hi": null,
+      "n": 0
+    },
+    "per_kind_recall": {
+      "missing_signature": {
+        "value": 1.0,
+        "lo": 0.20654931437723745,
+        "hi": 1.0,
+        "n": 1
+      },
+      "missing_stamp": {
+        "value": 0.6666666666666666,
+        "lo": 0.2076596008020477,
+        "hi": 0.9385080552796037,
+        "n": 3
+      },
+      "ped_phrase": {
+        "value": 1.0,
+        "lo": 0.20654931437723745,
+        "hi": 1.0,
+        "n": 1
+      }
+    },
+    "per_field": {
+      "admission_date": {
+        "n": 1,
+        "coverage": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 1
+        },
+        "accepted_accuracy": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 1
+        },
+        "system_accuracy": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 1
+        }
+      },
+      "discharge_date": {
+        "n": 1,
+        "coverage": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 1
+        },
+        "accepted_accuracy": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 1
+        },
+        "system_accuracy": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 1
+        }
+      },
+      "doctor_signature": {
+        "n": 3,
+        "coverage": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 3
+        },
+        "accepted_accuracy": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 3
+        },
+        "system_accuracy": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 3
+        }
+      },
+      "hospital_stamp": {
+        "n": 3,
+        "coverage": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 3
+        },
+        "accepted_accuracy": {
+          "value": 0.6666666666666666,
+          "lo": 0.6666666666666666,
+          "hi": 0.6666666666666666,
+          "n": 3
+        },
+        "system_accuracy": {
+          "value": 0.6666666666666666,
+          "lo": 0.6666666666666666,
+          "hi": 0.6666666666666666,
+          "n": 3
+        }
+      },
+      "onset": {
+        "n": 1,
+        "coverage": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 1
+        },
+        "accepted_accuracy": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 1
+        },
+        "system_accuracy": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 1
+        }
+      },
+      "patient_name": {
+        "n": 1,
+        "coverage": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 1
+        },
+        "accepted_accuracy": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 1
+        },
+        "system_accuracy": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 1
+        }
+      }
+    }
+  },
+  "by_condition": {
+    "render": {
+      "n_packs": 1,
+      "n_clean_packs": 0,
+      "coverage": {
+        "value": 1.0,
+        "lo": 1.0,
+        "hi": 1.0,
+        "n": 10
+      },
+      "accepted_accuracy": {
+        "value": 0.9,
+        "lo": 0.9,
+        "hi": 0.9,
+        "n": 10
+      },
+      "system_accuracy": {
+        "value": 0.9,
+        "lo": 0.9,
+        "hi": 0.9,
+        "n": 10
+      },
+      "wrong_among_accepted": {
+        "value": 0.1,
+        "lo": 0.1,
+        "hi": 0.1,
+        "n": 10
+      },
+      "review_share": {
+        "value": 0.0,
+        "lo": 0.0,
+        "hi": 0.0,
+        "n": 10
+      },
+      "abstain_share": {
+        "value": 0.0,
+        "lo": 0.0,
+        "hi": 0.0,
+        "n": 10
+      },
+      "history_line_recall": {
+        "value": 1.0,
+        "lo": 1.0,
+        "hi": 1.0,
+        "n": 1
+      },
+      "bill_line_recall": {
+        "value": null,
+        "lo": null,
+        "hi": null,
+        "n": 0
+      },
+      "issue_recall": {
+        "value": 0.8,
+        "lo": 0.37553462976252533,
+        "hi": 0.9637758913675698,
+        "n": 5
+      },
+      "flag_precision": {
+        "value": 1.0,
+        "lo": 1.0,
+        "hi": 1.0,
+        "n": 4
+      },
+      "false_flag_pack_rate": {
+        "value": null,
+        "lo": null,
+        "hi": null,
+        "n": 0
+      },
+      "cannot_read_rate": {
+        "value": null,
+        "lo": null,
+        "hi": null,
+        "n": 0
+      },
+      "per_kind_recall": {
+        "missing_signature": {
+          "value": 1.0,
+          "lo": 0.20654931437723745,
+          "hi": 1.0,
+          "n": 1
+        },
+        "missing_stamp": {
+          "value": 0.6666666666666666,
+          "lo": 0.2076596008020477,
+          "hi": 0.9385080552796037,
+          "n": 3
+        },
+        "ped_phrase": {
+          "value": 1.0,
+          "lo": 0.20654931437723745,
+          "hi": 1.0,
+          "n": 1
+        }
+      },
+      "per_field": {
+        "admission_date": {
+          "n": 1,
+          "coverage": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 1
+          },
+          "accepted_accuracy": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 1
+          },
+          "system_accuracy": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 1
+          }
+        },
+        "discharge_date": {
+          "n": 1,
+          "coverage": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 1
+          },
+          "accepted_accuracy": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 1
+          },
+          "system_accuracy": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 1
+          }
+        },
+        "doctor_signature": {
+          "n": 3,
+          "coverage": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 3
+          },
+          "accepted_accuracy": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 3
+          },
+          "system_accuracy": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 3
+          }
+        },
+        "hospital_stamp": {
+          "n": 3,
+          "coverage": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 3
+          },
+          "accepted_accuracy": {
+            "value": 0.6666666666666666,
+            "lo": 0.6666666666666666,
+            "hi": 0.6666666666666666,
+            "n": 3
+          },
+          "system_accuracy": {
+            "value": 0.6666666666666666,
+            "lo": 0.6666666666666666,
+            "hi": 0.6666666666666666,
+            "n": 3
+          }
+        },
+        "onset": {
+          "n": 1,
+          "coverage": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 1
+          },
+          "accepted_accuracy": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 1
+          },
+          "system_accuracy": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 1
+          }
+        },
+        "patient_name": {
+          "n": 1,
+          "coverage": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 1
+          },
+          "accepted_accuracy": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 1
+          },
+          "system_accuracy": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 1
+          }
+        }
+      }
+    }
+  },
+  "label": "sample-summary: Patram 1.5 nf4, answers recorded at 9729131, scored at e7f78b9",
+  "reads": "ab",
+  "code_version": "e7f78b9",
+  "prompt_ids": [
+    "discharge_summary.json.v3",
+    "discharge_summary.lines.v3",
+    "signature.question.v1"
+  ],
+  "speed": {
+    "calls": 9,
+    "calls_per_page": 3.0,
+    "seconds_per_call_mean": 12.43,
+    "seconds_per_call_p50": 9.61,
+    "seconds_per_call_p95": 30.34,
+    "seconds_per_page": 37.28,
+    "pages_per_minute": 1.61,
+    "usd_per_gpu_hour": null,
+    "usd_per_1000_pages": null
+  }
+}

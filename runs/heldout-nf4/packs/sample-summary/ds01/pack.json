@@ -1,0 +1,21 @@
+{
+  "pack_id": "ds01",
+  "pages": [
+    {
+      "page_id": "p1_discharge_summary",
+      "kind": "discharge_summary",
+      "image": "p1_discharge_summary.png"
+    },
+    {
+      "page_id": "p2_discharge_summary",
+      "kind": "discharge_summary",
+      "image": "p2_discharge_summary.png"
+    },
+    {
+      "page_id": "p3_discharge_summary",
+      "kind": "discharge_summary",
+      "image": "p3_discharge_summary.png"
+    }
+  ],
+  "policy_uin": "SAMPLE-HEALTH-001"
+}

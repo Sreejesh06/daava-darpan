@@ -1,0 +1,57 @@
+{
+  "pack_id": "rf09",
+  "condition": "render",
+  "pages": {
+    "p1_discharge_summary": {
+      "patient_name": "Neha Fiction",
+      "admission_date": "24/10/2026",
+      "discharge_date": "26/10/2026",
+      "diagnosis": "Evaluation of headache",
+      "onset": "10 days",
+      "hospital_stamp": "yes",
+      "doctor_signature": "yes"
+    },
+    "p2_bill": {
+      "bill_date": "26/10/2026",
+      "admission_date": "24/10/2026",
+      "discharge_date": "26/10/2026",
+      "room_rent_per_day": "3500",
+      "room_days": "2",
+      "total": "24700",
+      "hospital_stamp": "yes"
+    }
+  },
+  "history_lines": {
+    "p1_discharge_summary": [
+      "No significant past history."
+    ],
+    "p2_bill": []
+  },
+  "issues": [
+    {
+      "kind": "investigation_only",
+      "page_id": "p2_bill",
+      "field": "bill_lines"
+    }
+  ],
+  "bill_lines": {
+    "p2_bill": [
+      [
+        "Room charges, semi-private (2 days x Rs. 3,500)",
+        "7000"
+      ],
+      [
+        "MRI brain",
+        "9500"
+      ],
+      [
+        "Blood tests",
+        "4200"
+      ],
+      [
+        "Neurology consultation",
+        "4000"
+      ]
+    ]
+  }
+}

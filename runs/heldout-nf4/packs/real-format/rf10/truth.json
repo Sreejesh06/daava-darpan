@@ -1,0 +1,57 @@
+{
+  "pack_id": "rf10",
+  "condition": "render",
+  "pages": {
+    "p1_discharge_summary": {
+      "patient_name": "Vikram Placeholder",
+      "admission_date": "28/10/2026",
+      "discharge_date": "31/10/2026",
+      "diagnosis": "Cellulitis of left leg",
+      "onset": "5 days",
+      "hospital_stamp": "no",
+      "doctor_signature": "yes"
+    },
+    "p2_bill": {
+      "bill_date": "31/10/2026",
+      "admission_date": "28/10/2026",
+      "discharge_date": "31/10/2026",
+      "room_rent_per_day": "3500",
+      "room_days": "3",
+      "total": "27300",
+      "hospital_stamp": "yes"
+    }
+  },
+  "history_lines": {
+    "p1_discharge_summary": [
+      "No significant past history."
+    ],
+    "p2_bill": []
+  },
+  "issues": [
+    {
+      "kind": "missing_stamp",
+      "page_id": "p1_discharge_summary",
+      "field": "hospital_stamp"
+    }
+  ],
+  "bill_lines": {
+    "p2_bill": [
+      [
+        "Room charges, semi-private (3 days x Rs. 3,500)",
+        "10500"
+      ],
+      [
+        "Doctor visits",
+        "4200"
+      ],
+      [
+        "IV antibiotics and pharmacy",
+        "8900"
+      ],
+      [
+        "Blood tests",
+        "3700"
+      ]
+    ]
+  }
+}

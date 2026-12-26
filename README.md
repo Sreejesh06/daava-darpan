@@ -12,7 +12,8 @@ stamp on papers that claim checklists require to be signed and stamped. Each fla
 policy clause that makes it matter. A field it cannot read is marked "could not
 read" and never guessed.
 
-Status: in development. All documents in this repository are synthetic.
+Status: in development. Every document stored in this repository is synthetic; the held-out
+tests download published documents at run time and keep only answer keys and results.
 
 ## Results
 
@@ -63,6 +64,41 @@ Dates on SROIE: 95.4% read right with two reads, 69.2% with Tesseract. Requiring
 agree halves the wrong totals that get through and sends 10 more receipts to a person; it cannot
 catch a digit both reads misread the same way, which is what 8 of its 12 accepted mistakes
 are. Seconds per receipt: 23.6 for Patram, 1.1 for Tesseract.
+
+### Held-out documents
+
+Three sets that no rule or prompt was written against, read on a Kaggle T4. Run, raw answers
+and the checks behind these numbers: [`runs/heldout-nf4`](runs/heldout-nf4).
+
+| Set | Values | Issues flagged | Flags that match an issue |
+| --- | --- | --- | --- |
+| 10 stays typed onto a TPA's published discharge card, new bill layouts | 137 right of 138 accepted, 2 to review; history lines 10 of 10 | 7 of 7 | 7 of 8 |
+| A hospital software company's published sample summary, 3 pages | 9 of 10 right | 4 of 5 | 4 of 4 |
+
+The TPA-card stays include three with nothing to ask; one drew a flag, a missing stamp on the
+first page of a two-page bill that is stamped only on its last page. On the sample summary the
+model saw a stamp on a page that has none, which hid one of the three missing-stamp issues.
+
+These numbers use two fixes made after this run, scored again from the same recorded answers:
+a read that returns the history as one string instead of a list is now kept, and a history
+line read together with its printed form label now counts. Before them, the same answers gave 1
+of 10 history lines on the TPA card and 3 of 5 issues on the sample. A multi-page summary's
+signature is now checked once, on its last page, which removed two extra flags on the sample.
+
+Real phone photos: 470 photos of 10 French shop receipts from SmartDoc-QA, taken with two
+phones under five lights, sharp and at several blur levels.
+
+| Receipt photos, two reads | Date: right / wrong / none | Total: right / wrong / none |
+| --- | --- | --- |
+| Original scans, 10 | 10 / 0 / 0 | 10 / 0 / 0 |
+| Sharp photos, 160 | 116 / 13 / 31 | 117 / 16 / 27 |
+| Blurred photos, 300 | 68 / 44 / 188 | 74 / 70 / 156 |
+
+On sharp photos Patram reads 73% of dates and totals right; of the values it gives, 10% of
+dates and 12% of totals are wrong. Blur takes most values away and makes the rest unreliable: of totals given on
+blurred photos, nearly half are wrong. So a blurred photo should be retaken, not read. Tesseract
+with the keyword rules read 14 dates and 5 totals right of 470; its rules look for English
+words and were not changed for French receipts.
 
 ### Cost
 
@@ -221,10 +257,14 @@ python -m daava_darpan.check --live --quant nf4 \
 
 - English pages only. The model card also lists pages that mix English with another language;
   none were tested here.
-- All pages are synthetic; accuracy on real hospital paper is not measured.
+- Real hospital paper is measured only on ten stays typed onto a published discharge card and
+  one published sample summary; none were photographed.
 - The signature is judged by one question, not two reads; it was right on 104 of 104 synthetic
   pages, but a single read has no second read to disagree with.
-- Simulated photos are milder than real phone photos; accuracy on real photos is not measured.
+- Simulated photos are milder than real phone photos. On real phone photos of receipts, blur
+  makes values unreliable, and the app does not yet detect blur and ask for a retake.
+- The stamp check asks for a stamp on every summary and bill page; a bill stamped only on its
+  last page draws a flag on its other pages.
 - The policy's sum insured is assumed unchanged since inception; increases and ported
   sum-insured limits are not modelled. The 60-month moratorium protects only the sum insured
   of the first policy.
@@ -258,16 +298,22 @@ advance taken off, GST. The expected issue for each case is written in
 `src/daava_darpan/synth/forms.py` before any model reads it: a blank signature box under a
 printed name, no stamp, a bill whose discharge date differs, a wrong total, room rent over the
 limit, a tests-only stay, a long-standing condition in the history, and three with nothing to
-ask. The card is not copied into this repository; render its page at 150 dpi and pass it in:
+ask. The card is not copied into this repository. This downloads it and a published sample
+summary, checks both against pinned SHA-256 hashes, renders them at 150 dpi and writes the
+packs:
 
 ```
-uv run python -m daava_darpan.synth.forms --card card.png --out data/real-format
+uv run --with pypdfium2==5.13.0 python -m daava_darpan.published --out data/published
 ```
 
-The packs are meant to be printed and photographed with a phone too, which gives the photo
-condition real paper, light and angle instead of a simulation.
+The packs can also be printed and photographed with a phone, which gives the photo condition
+real paper, light and angle instead of a simulation; that has not been done yet.
 
 ## Data
 
-Only synthetic documents are used. No real discharge summary, bill, Aadhaar, PAN or bank record
-belongs in this repository.
+No real discharge summary, bill, Aadhaar, PAN or bank record belongs in this repository. The
+documents stored here are synthetic. The held-out tests use documents their owners publish:
+the Paramount TPA Standard Discharge Card, MediKloud's discharge summary format (its filled
+example, a fictional patient), and SmartDoc-QA by Nayef, Luqman, Prum, Eskenazi, Chazalon and
+Ogier ([zenodo.org/records/5293201](https://zenodo.org/records/5293201), CC BY 4.0). They are
+downloaded at run time and not copied here.

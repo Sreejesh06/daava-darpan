@@ -1,0 +1,55 @@
+{
+  "pack_id": "ds01",
+  "condition": "render",
+  "pages": {
+    "p1_discharge_summary": {
+      "patient_name": "Lakshmi Devi",
+      "admission_date": "27/10/2026",
+      "discharge_date": "31/10/2026",
+      "onset": "2 months",
+      "hospital_stamp": "no",
+      "doctor_signature": "no"
+    },
+    "p2_discharge_summary": {
+      "hospital_stamp": "no",
+      "doctor_signature": "no"
+    },
+    "p3_discharge_summary": {
+      "hospital_stamp": "no",
+      "doctor_signature": "no"
+    }
+  },
+  "history_lines": {
+    "p1_discharge_summary": [
+      "Type 2 diabetes for 6 years, on metformin. No past surgery. No known drug allergy. Does not smoke or drink alcohol."
+    ]
+  },
+  "issues": [
+    {
+      "kind": "ped_phrase",
+      "page_id": "p1_discharge_summary",
+      "field": "history_lines"
+    },
+    {
+      "kind": "missing_stamp",
+      "page_id": "p1_discharge_summary",
+      "field": "hospital_stamp"
+    },
+    {
+      "kind": "missing_stamp",
+      "page_id": "p2_discharge_summary",
+      "field": "hospital_stamp"
+    },
+    {
+      "kind": "missing_stamp",
+      "page_id": "p3_discharge_summary",
+      "field": "hospital_stamp"
+    },
+    {
+      "kind": "missing_signature",
+      "page_id": "p3_discharge_summary",
+      "field": "doctor_signature"
+    }
+  ],
+  "bill_lines": {}
+}
