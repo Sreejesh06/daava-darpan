@@ -1,0 +1,57 @@
+{
+  "pack_id": "rf03",
+  "condition": "render",
+  "pages": {
+    "p1_discharge_summary": {
+      "patient_name": "Meena Testcase",
+      "admission_date": "14/09/2026",
+      "discharge_date": "17/09/2026",
+      "diagnosis": "Acute gastroenteritis with dehydration",
+      "onset": "3 days",
+      "hospital_stamp": "yes",
+      "doctor_signature": "no"
+    },
+    "p2_bill": {
+      "bill_date": "17/09/2026",
+      "admission_date": "14/09/2026",
+      "discharge_date": "17/09/2026",
+      "room_rent_per_day": "2800",
+      "room_days": "3",
+      "total": "21400",
+      "hospital_stamp": "yes"
+    }
+  },
+  "history_lines": {
+    "p1_discharge_summary": [
+      "No significant past history."
+    ],
+    "p2_bill": []
+  },
+  "issues": [
+    {
+      "kind": "missing_signature",
+      "page_id": "p1_discharge_summary",
+      "field": "doctor_signature"
+    }
+  ],
+  "bill_lines": {
+    "p2_bill": [
+      [
+        "Room charges, semi-private (3 days x Rs. 2,800)",
+        "8400"
+      ],
+      [
+        "Doctor visits",
+        "3600"
+      ],
+      [
+        "IV fluids and pharmacy",
+        "6800"
+      ],
+      [
+        "Stool and blood tests",
+        "2600"
+      ]
+    ]
+  }
+}

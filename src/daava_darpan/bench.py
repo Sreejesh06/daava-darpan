@@ -4,6 +4,9 @@ Two public test sets, fetched at pinned revisions from the Hugging Face Hub:
 
 - SROIE (ICDAR 2019 scanned receipts, Malaysia): 347 receipts, date and total.
 - CORD-v2 (receipts, Indonesia, CC BY 4.0): 100 receipts, total only (CORD labels no date).
+- SmartDoc-QA (Zenodo, CC BY 4.0): 10 French receipts photographed with two smartphones under
+  set light levels, motion blur and defocus. Only the selected photos are pulled out of the
+  13.7 GB archive, by HTTP range requests; scores are also broken down by blur.
 
 Patram reads each receipt with the same two bill prompts the claim checker sends, so the answers
 are what the product would see. Each answer is reduced to the receipt's date and total, then:
@@ -24,10 +27,16 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
+import io
 import json
 import re
 import sys
 import time
+import urllib.request
+import zipfile
+import zlib
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -37,6 +46,8 @@ from .evaluate import _wilson
 from .normalize import normalize_date
 from .schema import FIELDS, DocKind
 
+# Downloads name the client: some servers refuse Python's default user agent.
+USER_AGENT = "daava-darpan (+https://github.com/Sreejesh06/daava-darpan)"
 FIELD_NAMES = ("date", "total")
 READ_FIELDS = {"date": "bill_date", "total": "total"}  # benchmark field -> claim-checker field
 
@@ -68,6 +79,14 @@ SOURCES: dict[str, Source] = {
         ".",
         "CC BY 4.0",
     ),
+    "smartdoc": Source(
+        "zenodo.org/records/5293201",
+        "v1.0, md5 643c5e54606626694b17ac5b8984baab",
+        "receipts 21 to 30",
+        ("date", "total"),
+        "",  # French receipts print both 21.28 and 26,73
+        "CC BY 4.0",
+    ),
 }
 
 METHODS = ("two reads", "read A", "read B", "Tesseract")
@@ -97,7 +116,12 @@ def money(text: str | None, thousands: str) -> Decimal | None:
     if len(found) != 1:
         return None  # no amount, or several: not one total
     token = found[0].strip(".,")
-    if thousands == ".":
+    if thousands == "":
+        # Either convention: a separator before the last two digits is the decimal point.
+        cents = re.fullmatch(r"(.*?)[.,](\d{2})", token)
+        whole = (cents.group(1) if cents else token).replace(".", "").replace(",", "")
+        token = f"{whole}.{cents.group(2)}" if cents else whole
+    elif thousands == ".":
         token = token.replace(".", "").replace(",", "")
     else:
         token = token.replace(",", "")
@@ -155,6 +179,8 @@ def tesseract_fields(text: str, thousands: str) -> dict[str, str | None]:
 
 def fetch(dataset: str, out: Path) -> int:
     """Write a test set's images as stored, with labels.jsonl; returns the receipt count."""
+    if dataset == "smartdoc":
+        return fetch_smartdoc(open_remote_zip(SMARTDOC_URL), out)
     from datasets import Image, load_dataset  # optional: only the benchmark needs it
 
     source = SOURCES[dataset]
@@ -172,6 +198,229 @@ def fetch(dataset: str, out: Path) -> int:
             record |= labels_from(dataset, row["ground_truth"])
             fh.write(json.dumps(record, ensure_ascii=False) + "\n")
     return len(rows)
+
+
+# --- SmartDoc-QA ---------------------------------------------------------------------------
+
+SMARTDOC_URL = "https://zenodo.org/records/5293201/files/Dataset%20SmartDoc-QA.zip?download=1"
+# Date and amount paid on receipts 21 to 30, read by hand from each Ground_truth/page_N.txt and
+# checked against the receipt's original scan.
+SMARTDOC_RECEIPTS: dict[int, tuple[str, str]] = {
+    21: ("02/05/2015", "21.28"),
+    22: ("25/04/2015", "1.15"),
+    23: ("25/04/2015", "4.72"),
+    24: ("01/05/2015", "2.50"),
+    25: ("01/05/2015", "2.50"),
+    26: ("02/05/2015", "26.73"),
+    27: ("02/05/2015", "23.65"),
+    28: ("30/04/2015", "5.15"),
+    29: ("04/05/2015", "4.84"),
+    30: ("28/04/2015", "9.41"),
+}
+# Mb = motion blur, Ob = defocus. The Samsung numbers its defocus 1 to 4; the Nokia by focus
+# setting (820 to 940). The two scales are not the same, so they are reported apart.
+BLUR_ORDER = (
+    "scan",
+    "none",
+    "Mb1",
+    "Mb2",
+    "Ob1",
+    "Ob2",
+    "Ob3",
+    "Ob4",
+    "Ob820",
+    "Ob830",
+    "Ob840",
+    "Ob940",
+)
+_COMMON_BLUR = ("Mb2", "Ob1", "Ob2", "Ob820", "Ob940")  # taken at every light and angle
+_SMARTDOC_PHOTO = re.compile(
+    r"Captured_Images/(Samsung|Nokia)_phone/Images/([MS])_Img_[A-Za-z]+_D(\d+)_L(\d)_r\d+_"
+    r"(a-?\d+_b-?\d+)(?:_(Mb\d|Ob\d+))?\.jpg$"
+)
+_SMARTDOC_SCAN = re.compile(r"Original_documents/page_(\d+)\.jpg$")
+
+
+def smartdoc_condition(name: str) -> dict[str, Any] | None:
+    """Receipt number and capture conditions from an archive path; None if not a receipt."""
+    photo, scan = _SMARTDOC_PHOTO.search(name), _SMARTDOC_SCAN.search(name)
+    if photo:
+        phone, series, doc, light, angle, blur = photo.groups()
+        cond = {
+            "doc": int(doc),
+            "phone": phone.lower(),
+            "series": series,  # M: the multi-condition set; S: one condition changed at a time
+            "light": int(light),
+            "angle": angle,
+            "blur": blur or "none",
+        }
+    elif scan:
+        cond = {
+            "doc": int(scan.group(1)),
+            "phone": "scan",
+            "series": None,
+            "light": None,
+            "angle": None,
+            "blur": "scan",
+        }
+    else:
+        return None
+    return cond if cond["doc"] in SMARTDOC_RECEIPTS else None
+
+
+def smartdoc_selected(cond: dict[str, Any] | None) -> bool:
+    """The grid read: scans; straight-on photos with no blur at every light, the common blurs
+    at lights 2 to 4, and every blur level at light 2."""
+    if cond is None:
+        return False
+    if cond["blur"] == "scan":
+        return True
+    if cond["angle"] != "a0_b0":
+        return False
+    if cond["blur"] == "none":
+        return True
+    return cond["light"] == 2 or (cond["light"] in (3, 4) and cond["blur"] in _COMMON_BLUR)
+
+
+def _smartdoc_name(cond: dict[str, Any]) -> str:
+    if cond["blur"] == "scan":
+        return f"smartdoc_D{cond['doc']}_scan.jpg"
+    tail = "" if cond["blur"] == "none" else f"_{cond['blur']}"
+    where = f"{cond['phone']}_{cond['series']}_L{cond['light']}_{cond['angle']}"
+    return f"smartdoc_D{cond['doc']}_{where}{tail}.jpg"
+
+
+def fetch_smartdoc(archive: zipfile.ZipFile | RemoteZip, out: Path, workers: int = 4) -> int:
+    """Write the selected receipt photos of a SmartDoc-QA archive, with labels.jsonl.
+
+    A RemoteZip is read `workers` members at a time; a local ZipFile, one at a time."""
+    picks: dict[str, tuple[str, dict[str, Any]]] = {}
+    for member in archive.namelist():
+        cond = smartdoc_condition(member)
+        if smartdoc_selected(cond):
+            picks.setdefault(_smartdoc_name(cond), (member, cond))  # a few members repeat
+    out.mkdir(parents=True, exist_ok=True)
+    names = sorted(picks)
+
+    def save(name: str) -> None:
+        (out / name).write_bytes(archive.read(picks[name][0]))
+
+    if isinstance(archive, RemoteZip):
+        with ThreadPoolExecutor(workers) as pool:
+            list(pool.map(save, names))  # list() re-raises the first failure
+    else:
+        for name in names:
+            save(name)
+    with open(out / "labels.jsonl", "w", encoding="utf-8") as fh:
+        for name in names:
+            cond = picks[name][1]
+            date, total = SMARTDOC_RECEIPTS[cond["doc"]]
+            record = {
+                "id": name,
+                "image": name,
+                "dataset": "smartdoc",
+                "date": date,
+                "total": total,
+                "condition": cond,
+            }
+            fh.write(json.dumps(record) + "\n")
+    return len(picks)
+
+
+class _HttpRange(io.RawIOBase):
+    """A remote file read by HTTP range requests; zipfile uses it to read the central directory."""
+
+    def __init__(self, url: str) -> None:
+        # The URL is kept as given: where it redirects to can be a link that expires.
+        self.url, self.pos = url, 0
+        with urllib.request.urlopen(
+            urllib.request.Request(url, method="HEAD", headers={"User-Agent": USER_AGENT}),
+            timeout=60,
+        ) as r:
+            self.size = int(r.headers["Content-Length"])
+
+    def get(self, start: int, end: int, tries: int = 4) -> bytes:
+        """Bytes start..end inclusive, retried when the server drops or shortens a response."""
+        end = min(end, self.size - 1)
+        headers = {"Range": f"bytes={start}-{end}", "User-Agent": USER_AGENT}
+        request = urllib.request.Request(self.url, headers=headers)
+        for attempt in range(tries):
+            try:
+                with urllib.request.urlopen(request, timeout=300) as r:
+                    data = r.read()
+                if len(data) == end - start + 1:
+                    return data
+                problem: object = f"{len(data)} bytes of {end - start + 1}"
+            except (OSError, http.client.HTTPException) as exc:  # URLError is an OSError
+                problem = exc
+            time.sleep(2**attempt)
+        raise OSError(f"range {start}-{end} of {self.url} failed {tries} times: {problem}")
+
+    def readable(self) -> bool:
+        return True
+
+    def seekable(self) -> bool:
+        return True
+
+    def tell(self) -> int:
+        return self.pos
+
+    def seek(self, offset: int, whence: int = 0) -> int:
+        self.pos = {0: offset, 1: self.pos + offset, 2: self.size + offset}[whence]
+        return self.pos
+
+    def readinto(self, buffer: Any) -> int:
+        if self.pos >= self.size or not len(buffer):
+            return 0
+        data = self.get(self.pos, min(self.pos + len(buffer), self.size) - 1)
+        buffer[: len(data)] = data
+        self.pos += len(data)
+        return len(data)
+
+
+_LOCAL_HEADER = 30  # fixed part of a zip local file header
+_LOCAL_EXTRA_ROOM = 1024  # local extra fields are short; read this much past the name
+
+
+class RemoteZip:
+    """Members of a remote zip, each read with one range request and checked by CRC.
+
+    `get(start, end)` returns bytes start..end inclusive. zipfile alone would read a member in
+    many small requests; here the central directory gives each member's offset and size.
+    """
+
+    def __init__(self, infos: list[zipfile.ZipInfo], get: Any) -> None:
+        self._infos = {i.filename: i for i in infos}
+        self._get = get
+
+    def namelist(self) -> list[str]:
+        return list(self._infos)
+
+    def read(self, name: str) -> bytes:
+        info = self._infos[name]
+        start = info.header_offset
+        want = _LOCAL_HEADER + len(info.orig_filename.encode()) + _LOCAL_EXTRA_ROOM
+        blob = self._get(start, start + want + info.compress_size - 1)
+        name_len = int.from_bytes(blob[26:28], "little")
+        extra_len = int.from_bytes(blob[28:30], "little")
+        begin = _LOCAL_HEADER + name_len + extra_len
+        if len(blob) < begin + info.compress_size:  # an unusually long local extra field
+            blob += self._get(start + len(blob), start + begin + info.compress_size - 1)
+        data = blob[begin : begin + info.compress_size]
+        if info.compress_type == zipfile.ZIP_DEFLATED:
+            data = zlib.decompress(data, -15)
+        elif info.compress_type != zipfile.ZIP_STORED:
+            raise ValueError(f"{name}: compression method {info.compress_type} is not supported")
+        if zlib.crc32(data) != info.CRC:
+            raise ValueError(f"{name}: CRC check failed; the download is corrupt")
+        return data
+
+
+def open_remote_zip(url: str) -> RemoteZip:
+    """The remote zip's members, after reading only its central directory."""
+    remote = _HttpRange(url)
+    with zipfile.ZipFile(io.BufferedReader(remote, buffer_size=1 << 20)) as archive:
+        return RemoteZip(archive.infolist(), remote.get)
 
 
 def load_labels(data: Path) -> list[dict[str, str]]:
@@ -276,6 +525,40 @@ def score(rows: list[dict[str, Any]], thousands: dict[str, str]) -> dict[str, An
     return out
 
 
+def score_by_blur(rows: list[dict[str, Any]], thousands: dict[str, str]) -> dict[str, Any]:
+    """score() for each blur level of the photographed receipts, in BLUR_ORDER."""
+    levels = {row["condition"]["blur"] for row in rows if row.get("condition")}
+    return {
+        level: score(
+            [r for r in rows if (r.get("condition") or {}).get("blur") == level], thousands
+        )
+        for level in sorted(levels, key=lambda b: BLUR_ORDER.index(b) if b in BLUR_ORDER else 99)
+    }
+
+
+def _blur_table(by_blur: dict[str, Any], field: str) -> list[str]:
+    """Per blur level: read right and wrong-among-given for two reads, read A and Tesseract."""
+    methods = ("two reads", "read A", "Tesseract")
+    lines = [
+        f"### {field.capitalize()} by capture",
+        "",
+        "| Capture | Photos | " + " | ".join(f"{m}: right / wrong / none" for m in methods) + " |",
+        "| --- | --- |" + " --- |" * len(methods),
+    ]
+    for level, scores in by_blur.items():
+        cells, n = [], None
+        for method in methods:
+            s = (scores.get(method) or {}).get(field)
+            if not s:
+                cells.append("-")
+                continue
+            n = s["accuracy"]["n"]
+            right, given = s["accuracy"]["k"], s["given"]["k"]
+            cells.append(f"{right} / {given - right} / {n - given}")
+        lines.append(f"| {level} | {n if n is not None else '-'} | " + " | ".join(cells) + " |")
+    return [*lines, ""]
+
+
 def _fmt(rate: dict[str, Any] | None) -> str:
     if not rate or rate["value"] is None:
         return "-"
@@ -302,6 +585,9 @@ def format_markdown(metrics: dict[str, Any]) -> str:
                     f"| {_fmt(s['accuracy_when_given'])} |"
                 )
         lines.append("")
+    for field in FIELD_NAMES:
+        if metrics.get("by_blur"):
+            lines += _blur_table(metrics["by_blur"], field)
     speed = metrics.get("seconds_per_receipt") or {}
     if speed:
         lines += ["| Seconds per receipt | Mean |", "| --- | --- |"]
@@ -338,9 +624,10 @@ def run(
                 if seconds is not None:
                     tess_seconds.append(seconds)
             truth = {f: label[f] for f in SOURCES[label["dataset"]].fields if f in label}
-            rows.append(
-                {"id": label["id"], "dataset": label["dataset"], "truth": truth, "read": read}
-            )
+            row = {"id": label["id"], "dataset": label["dataset"], "truth": truth, "read": read}
+            if "condition" in label:
+                row["condition"] = label["condition"]
+            rows.append(row)
     speed: dict[str, Any] = {}
     if tess_seconds:
         speed["Tesseract"] = round(sum(tess_seconds) / len(tess_seconds), 2)
@@ -401,6 +688,7 @@ def main(argv: list[str] | None = None) -> int:
         },
         "receipts": len(rows),
         "scores": score(rows, {name: s.thousands for name, s in SOURCES.items()}),
+        "by_blur": score_by_blur(rows, {name: s.thousands for name, s in SOURCES.items()}),
         "seconds_per_receipt": speed,
     }
     args.out.mkdir(parents=True, exist_ok=True)

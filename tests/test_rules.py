@@ -726,11 +726,46 @@ def test_missing_signature_positive_and_negative() -> None:
         ),
     ]
     flags = check_missing_signature(pages, _policy())
+    # The summary's last page (s2) could not be read, so its signature is not judged.
     assert [(f.page_id, f.field, f.kind, f.group) for f in flags] == [
-        ("s1", "doctor_signature", FlagKind.MISSING_SIGNATURE, Group.ASK_HOSPITAL),
         ("rx1", "doctor_signature", FlagKind.MISSING_SIGNATURE, Group.ASK_HOSPITAL),
     ]
     _assert_reason_concise(flags)
+
+
+def _summary(page_id: str, signature: Value | None) -> PageReading:
+    fields = {"doctor_signature": signature} if signature is not None else {}
+    return PageReading(page_id=page_id, kind=DocKind.DISCHARGE_SUMMARY, fields=fields)
+
+
+def test_single_page_summary_without_signature_is_flagged() -> None:
+    flags = check_missing_signature([_summary("s1", _val("no", "s1"))], _policy())
+    assert [(f.page_id, f.kind) for f in flags] == [("s1", FlagKind.MISSING_SIGNATURE)]
+    _assert_reason_concise(flags)
+
+
+def test_multi_page_summary_unsigned_is_flagged_once_on_its_last_page() -> None:
+    pages = [_summary(p, _val("no", p)) for p in ("s1", "s2", "s3")]
+    flags = check_missing_signature(pages, _policy())
+    assert [(f.page_id, f.kind) for f in flags] == [("s3", FlagKind.MISSING_SIGNATURE)]
+    _assert_reason_concise(flags)
+
+
+def test_multi_page_summary_signed_on_its_last_page_is_not_flagged() -> None:
+    pages = [_summary("s1", _val("no", "s1")), _summary("s2", _val("yes", "s2"))]
+    assert check_missing_signature(pages, _policy()) == []
+
+
+def test_multi_page_summary_signed_on_any_page_is_not_flagged() -> None:
+    pages = [_summary("s1", _val("yes", "s1")), _summary("s2", _val("no", "s2"))]
+    assert check_missing_signature(pages, _policy()) == []
+
+
+def test_summary_pages_between_other_pages_still_form_one_document() -> None:
+    bill = PageReading(page_id="b1", kind=DocKind.BILL, fields={})
+    pages = [_summary("s1", _val("no", "s1")), bill, _summary("s2", _val("no", "s2"))]
+    flags = check_missing_signature(pages, _policy())
+    assert [f.page_id for f in flags] == ["s2"]
 
 
 # --- unreadable.py: UNREADABLE ---

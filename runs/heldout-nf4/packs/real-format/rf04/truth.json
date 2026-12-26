@@ -1,0 +1,57 @@
+{
+  "pack_id": "rf04",
+  "condition": "render",
+  "pages": {
+    "p1_discharge_summary": {
+      "patient_name": "Arjun Sample",
+      "admission_date": "19/09/2026",
+      "discharge_date": "22/09/2026",
+      "diagnosis": "Community acquired pneumonia",
+      "onset": "6 days",
+      "hospital_stamp": "yes",
+      "doctor_signature": "yes"
+    },
+    "p2_bill": {
+      "bill_date": "23/09/2026",
+      "admission_date": "19/09/2026",
+      "discharge_date": "23/09/2026",
+      "room_rent_per_day": "4000",
+      "room_days": "3",
+      "total": "38900",
+      "hospital_stamp": "yes"
+    }
+  },
+  "history_lines": {
+    "p1_discharge_summary": [
+      "No significant past history."
+    ],
+    "p2_bill": []
+  },
+  "issues": [
+    {
+      "kind": "date_mismatch",
+      "page_id": "p2_bill",
+      "field": "discharge_date"
+    }
+  ],
+  "bill_lines": {
+    "p2_bill": [
+      [
+        "Room charges, semi-private (3 days x Rs. 4,000)",
+        "12000"
+      ],
+      [
+        "Doctor visits",
+        "5400"
+      ],
+      [
+        "Antibiotics and pharmacy",
+        "13300"
+      ],
+      [
+        "Chest X-ray and blood tests",
+        "8200"
+      ]
+    ]
+  }
+}

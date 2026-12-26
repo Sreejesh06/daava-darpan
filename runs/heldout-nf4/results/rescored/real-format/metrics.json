@@ -1,0 +1,734 @@
+{
+  "n_packs": 10,
+  "n_boot": 2000,
+  "seed": 0,
+  "overall": {
+    "n_packs": 10,
+    "n_clean_packs": 3,
+    "coverage": {
+      "value": 0.9857142857142858,
+      "lo": 0.9642857142857143,
+      "hi": 1.0,
+      "n": 140
+    },
+    "accepted_accuracy": {
+      "value": 0.9927536231884058,
+      "lo": 0.9782608695652174,
+      "hi": 1.0,
+      "n": 138
+    },
+    "system_accuracy": {
+      "value": 0.9785714285714285,
+      "lo": 0.9571428571428572,
+      "hi": 0.9928571428571429,
+      "n": 140
+    },
+    "wrong_among_accepted": {
+      "value": 0.007246376811594203,
+      "lo": 0.0,
+      "hi": 0.021739130434782608,
+      "n": 138
+    },
+    "review_share": {
+      "value": 0.014285714285714285,
+      "lo": 0.0,
+      "hi": 0.03571428571428571,
+      "n": 140
+    },
+    "abstain_share": {
+      "value": 0.0,
+      "lo": 0.0,
+      "hi": 0.0,
+      "n": 140
+    },
+    "history_line_recall": {
+      "value": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "n": 10
+    },
+    "bill_line_recall": {
+      "value": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "n": 45
+    },
+    "issue_recall": {
+      "value": 1.0,
+      "lo": 0.6456695649333126,
+      "hi": 1.0,
+      "n": 7
+    },
+    "flag_precision": {
+      "value": 0.875,
+      "lo": 0.625,
+      "hi": 1.0,
+      "n": 8
+    },
+    "false_flag_pack_rate": {
+      "value": 0.3333333333333333,
+      "lo": 0.06149194472039621,
+      "hi": 0.7923403991979522,
+      "n": 3
+    },
+    "cannot_read_rate": {
+      "value": 0.6666666666666666,
+      "lo": 0.2076596008020477,
+      "hi": 0.9385080552796037,
+      "n": 3
+    },
+    "per_kind_recall": {
+      "bill_total_mismatch": {
+        "value": 1.0,
+        "lo": 0.20654931437723745,
+        "hi": 1.0,
+        "n": 1
+      },
+      "date_mismatch": {
+        "value": 1.0,
+        "lo": 0.20654931437723745,
+        "hi": 1.0,
+        "n": 1
+      },
+      "investigation_only": {
+        "value": 1.0,
+        "lo": 0.20654931437723745,
+        "hi": 1.0,
+        "n": 1
+      },
+      "missing_signature": {
+        "value": 1.0,
+        "lo": 0.20654931437723745,
+        "hi": 1.0,
+        "n": 1
+      },
+      "missing_stamp": {
+        "value": 1.0,
+        "lo": 0.20654931437723745,
+        "hi": 1.0,
+        "n": 1
+      },
+      "ped_phrase": {
+        "value": 1.0,
+        "lo": 0.20654931437723745,
+        "hi": 1.0,
+        "n": 1
+      },
+      "room_rent_over_limit": {
+        "value": 1.0,
+        "lo": 0.20654931437723745,
+        "hi": 1.0,
+        "n": 1
+      }
+    },
+    "per_field": {
+      "admission_date": {
+        "n": 20,
+        "coverage": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 20
+        },
+        "accepted_accuracy": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 20
+        },
+        "system_accuracy": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 20
+        }
+      },
+      "bill_date": {
+        "n": 10,
+        "coverage": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 10
+        },
+        "accepted_accuracy": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 10
+        },
+        "system_accuracy": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 10
+        }
+      },
+      "diagnosis": {
+        "n": 10,
+        "coverage": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 10
+        },
+        "accepted_accuracy": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 10
+        },
+        "system_accuracy": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 10
+        }
+      },
+      "discharge_date": {
+        "n": 20,
+        "coverage": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 20
+        },
+        "accepted_accuracy": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 20
+        },
+        "system_accuracy": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 20
+        }
+      },
+      "doctor_signature": {
+        "n": 10,
+        "coverage": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 10
+        },
+        "accepted_accuracy": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 10
+        },
+        "system_accuracy": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 10
+        }
+      },
+      "hospital_stamp": {
+        "n": 20,
+        "coverage": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 20
+        },
+        "accepted_accuracy": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 20
+        },
+        "system_accuracy": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 20
+        }
+      },
+      "onset": {
+        "n": 10,
+        "coverage": {
+          "value": 0.8,
+          "lo": 0.5,
+          "hi": 1.0,
+          "n": 10
+        },
+        "accepted_accuracy": {
+          "value": 0.875,
+          "lo": 0.6,
+          "hi": 1.0,
+          "n": 8
+        },
+        "system_accuracy": {
+          "value": 0.7,
+          "lo": 0.4,
+          "hi": 0.9,
+          "n": 10
+        }
+      },
+      "patient_name": {
+        "n": 10,
+        "coverage": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 10
+        },
+        "accepted_accuracy": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 10
+        },
+        "system_accuracy": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 10
+        }
+      },
+      "room_days": {
+        "n": 10,
+        "coverage": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 10
+        },
+        "accepted_accuracy": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 10
+        },
+        "system_accuracy": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 10
+        }
+      },
+      "room_rent_per_day": {
+        "n": 10,
+        "coverage": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 10
+        },
+        "accepted_accuracy": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 10
+        },
+        "system_accuracy": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 10
+        }
+      },
+      "total": {
+        "n": 10,
+        "coverage": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 10
+        },
+        "accepted_accuracy": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 10
+        },
+        "system_accuracy": {
+          "value": 1.0,
+          "lo": 1.0,
+          "hi": 1.0,
+          "n": 10
+        }
+      }
+    }
+  },
+  "by_condition": {
+    "render": {
+      "n_packs": 10,
+      "n_clean_packs": 3,
+      "coverage": {
+        "value": 0.9857142857142858,
+        "lo": 0.9642857142857143,
+        "hi": 1.0,
+        "n": 140
+      },
+      "accepted_accuracy": {
+        "value": 0.9927536231884058,
+        "lo": 0.9782608695652174,
+        "hi": 1.0,
+        "n": 138
+      },
+      "system_accuracy": {
+        "value": 0.9785714285714285,
+        "lo": 0.9571428571428572,
+        "hi": 0.9928571428571429,
+        "n": 140
+      },
+      "wrong_among_accepted": {
+        "value": 0.007246376811594203,
+        "lo": 0.0,
+        "hi": 0.021739130434782608,
+        "n": 138
+      },
+      "review_share": {
+        "value": 0.014285714285714285,
+        "lo": 0.0,
+        "hi": 0.03571428571428571,
+        "n": 140
+      },
+      "abstain_share": {
+        "value": 0.0,
+        "lo": 0.0,
+        "hi": 0.0,
+        "n": 140
+      },
+      "history_line_recall": {
+        "value": 1.0,
+        "lo": 1.0,
+        "hi": 1.0,
+        "n": 10
+      },
+      "bill_line_recall": {
+        "value": 1.0,
+        "lo": 1.0,
+        "hi": 1.0,
+        "n": 45
+      },
+      "issue_recall": {
+        "value": 1.0,
+        "lo": 0.6456695649333126,
+        "hi": 1.0,
+        "n": 7
+      },
+      "flag_precision": {
+        "value": 0.875,
+        "lo": 0.625,
+        "hi": 1.0,
+        "n": 8
+      },
+      "false_flag_pack_rate": {
+        "value": 0.3333333333333333,
+        "lo": 0.06149194472039621,
+        "hi": 0.7923403991979522,
+        "n": 3
+      },
+      "cannot_read_rate": {
+        "value": 0.6666666666666666,
+        "lo": 0.2076596008020477,
+        "hi": 0.9385080552796037,
+        "n": 3
+      },
+      "per_kind_recall": {
+        "bill_total_mismatch": {
+          "value": 1.0,
+          "lo": 0.20654931437723745,
+          "hi": 1.0,
+          "n": 1
+        },
+        "date_mismatch": {
+          "value": 1.0,
+          "lo": 0.20654931437723745,
+          "hi": 1.0,
+          "n": 1
+        },
+        "investigation_only": {
+          "value": 1.0,
+          "lo": 0.20654931437723745,
+          "hi": 1.0,
+          "n": 1
+        },
+        "missing_signature": {
+          "value": 1.0,
+          "lo": 0.20654931437723745,
+          "hi": 1.0,
+          "n": 1
+        },
+        "missing_stamp": {
+          "value": 1.0,
+          "lo": 0.20654931437723745,
+          "hi": 1.0,
+          "n": 1
+        },
+        "ped_phrase": {
+          "value": 1.0,
+          "lo": 0.20654931437723745,
+          "hi": 1.0,
+          "n": 1
+        },
+        "room_rent_over_limit": {
+          "value": 1.0,
+          "lo": 0.20654931437723745,
+          "hi": 1.0,
+          "n": 1
+        }
+      },
+      "per_field": {
+        "admission_date": {
+          "n": 20,
+          "coverage": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 20
+          },
+          "accepted_accuracy": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 20
+          },
+          "system_accuracy": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 20
+          }
+        },
+        "bill_date": {
+          "n": 10,
+          "coverage": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 10
+          },
+          "accepted_accuracy": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 10
+          },
+          "system_accuracy": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 10
+          }
+        },
+        "diagnosis": {
+          "n": 10,
+          "coverage": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 10
+          },
+          "accepted_accuracy": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 10
+          },
+          "system_accuracy": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 10
+          }
+        },
+        "discharge_date": {
+          "n": 20,
+          "coverage": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 20
+          },
+          "accepted_accuracy": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 20
+          },
+          "system_accuracy": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 20
+          }
+        },
+        "doctor_signature": {
+          "n": 10,
+          "coverage": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 10
+          },
+          "accepted_accuracy": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 10
+          },
+          "system_accuracy": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 10
+          }
+        },
+        "hospital_stamp": {
+          "n": 20,
+          "coverage": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 20
+          },
+          "accepted_accuracy": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 20
+          },
+          "system_accuracy": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 20
+          }
+        },
+        "onset": {
+          "n": 10,
+          "coverage": {
+            "value": 0.8,
+            "lo": 0.5,
+            "hi": 1.0,
+            "n": 10
+          },
+          "accepted_accuracy": {
+            "value": 0.875,
+            "lo": 0.6,
+            "hi": 1.0,
+            "n": 8
+          },
+          "system_accuracy": {
+            "value": 0.7,
+            "lo": 0.4,
+            "hi": 0.9,
+            "n": 10
+          }
+        },
+        "patient_name": {
+          "n": 10,
+          "coverage": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 10
+          },
+          "accepted_accuracy": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 10
+          },
+          "system_accuracy": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 10
+          }
+        },
+        "room_days": {
+          "n": 10,
+          "coverage": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 10
+          },
+          "accepted_accuracy": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 10
+          },
+          "system_accuracy": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 10
+          }
+        },
+        "room_rent_per_day": {
+          "n": 10,
+          "coverage": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 10
+          },
+          "accepted_accuracy": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 10
+          },
+          "system_accuracy": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 10
+          }
+        },
+        "total": {
+          "n": 10,
+          "coverage": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 10
+          },
+          "accepted_accuracy": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 10
+          },
+          "system_accuracy": {
+            "value": 1.0,
+            "lo": 1.0,
+            "hi": 1.0,
+            "n": 10
+          }
+        }
+      }
+    }
+  },
+  "label": "real-format: Patram 1.5 nf4, answers recorded at 9729131, scored at e7f78b9",
+  "reads": "ab",
+  "code_version": "e7f78b9",
+  "prompt_ids": [
+    "bill.json.v3",
+    "bill.lines.v3",
+    "discharge_summary.json.v3",
+    "discharge_summary.lines.v3",
+    "signature.question.v1"
+  ],
+  "speed": {
+    "calls": 52,
+    "calls_per_page": 2.48,
+    "seconds_per_call_mean": 12.48,
+    "seconds_per_call_p50": 13.34,
+    "seconds_per_call_p95": 18.57,
+    "seconds_per_page": 30.94,
+    "pages_per_minute": 1.94,
+    "usd_per_gpu_hour": null,
+    "usd_per_1000_pages": null
+  }
+}

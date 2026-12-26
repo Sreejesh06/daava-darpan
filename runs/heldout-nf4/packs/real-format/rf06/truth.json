@@ -1,0 +1,59 @@
+{
+  "pack_id": "rf06",
+  "condition": "render",
+  "pages": {
+    "p1_discharge_summary": {
+      "patient_name": "Sanjay Placeholder",
+      "admission_date": "08/10/2026",
+      "discharge_date": "11/10/2026",
+      "diagnosis": "Urinary tract infection with fever",
+      "onset": "4 days",
+      "hospital_stamp": "yes",
+      "doctor_signature": "yes"
+    },
+    "p2_bill": {
+      "bill_date": "11/10/2026",
+      "admission_date": "08/10/2026",
+      "discharge_date": "11/10/2026",
+      "room_rent_per_day": "3000",
+      "room_days": "3",
+      "total": "19600",
+      "hospital_stamp": "yes"
+    }
+  },
+  "history_lines": {
+    "p1_discharge_summary": [
+      "No significant past history."
+    ],
+    "p2_bill": []
+  },
+  "issues": [],
+  "bill_lines": {
+    "p2_bill": [
+      [
+        "Room charges, semi-private (3 days x Rs. 3,000)",
+        "9000"
+      ],
+      [
+        "Doctor visits",
+        "3900"
+      ],
+      [
+        "Pharmacy",
+        "6800"
+      ],
+      [
+        "Urine culture and blood tests",
+        "3900"
+      ],
+      [
+        "Less: discount",
+        "1000"
+      ],
+      [
+        "Less: advance paid",
+        "3000"
+      ]
+    ]
+  }
+}

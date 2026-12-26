@@ -1,0 +1,14 @@
+[
+  {
+    "url": "https://www.paramounttpa.com/Home/images/Download/Standard_Discharge_Card.pdf",
+    "sha256": "7ef4ee606f0f0864a5fcc9c23e1341bf138fdf0e0af39edcd414c4fbdc854c97",
+    "renderer": "pypdfium2==5.13.0",
+    "dpi": 150
+  },
+  {
+    "url": "https://www.medikloud.com/downloads/medikloud-discharge-summary-format.pdf",
+    "sha256": "41641479823e40764c52e8e9648b01127154095cbdd8bda81de43f681d6d0d0e",
+    "renderer": "pypdfium2==5.13.0",
+    "dpi": 150
+  }
+]

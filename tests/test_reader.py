@@ -821,3 +821,19 @@ def test_signature_question_is_asked_only_of_pages_with_a_signature(tmp_path: Pa
     assert SIGNATURE_PROMPT.prompt_id not in asked[DocKind.BILL]
     assert asked[DocKind.PRESCRIPTION][-1] == SIGNATURE_PROMPT.prompt_id
     assert asked[DocKind.DISCHARGE_SUMMARY][-1] == SIGNATURE_PROMPT.prompt_id
+
+
+def test_json_history_given_as_one_string_is_still_read() -> None:
+    from daava_darpan.reader.gate import _parse_json_fields
+
+    raw = json.dumps({"past_history_lines": "Type 2 diabetes for 6 years.\nNo past surgery."})
+    _, history, _ = _parse_json_fields(raw, FIELDS[DocKind.DISCHARGE_SUMMARY])
+    assert history == ["Type 2 diabetes for 6 years.", "No past surgery."]
+
+
+def test_json_history_ignores_blank_string_and_non_text_values() -> None:
+    from daava_darpan.reader.gate import _parse_json_fields
+
+    for value in ("   ", 7, {"a": "b"}):
+        raw = json.dumps({"past_history_lines": value})
+        assert _parse_json_fields(raw, FIELDS[DocKind.DISCHARGE_SUMMARY])[1] == []

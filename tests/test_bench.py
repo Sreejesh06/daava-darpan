@@ -209,3 +209,178 @@ def test_fetch_writes_stored_bytes_and_labels_at_the_pinned_revision(tmp_path, m
         {"id": "cord_0000.png", "image": "cord_0000.png", "dataset": "cord", "total": "60.000"},
         {"id": "cord_0001.jpg", "image": "cord_0001.jpg", "dataset": "cord"},
     ]
+
+
+@pytest.mark.parametrize(
+    ("text", "amount"),
+    [
+        ("26,73", "26.73"),
+        ("21.28€", "21.28"),
+        ("2,50 euros", "2.50"),
+        ("9.41c", "9.41"),
+        ("1.234,56", "1234.56"),
+        ("1,234.56", "1234.56"),
+        ("12", "12"),
+    ],
+)
+def test_auto_separator_reads_comma_and_dot_decimals(text, amount):
+    assert bench.money(text, "") == Decimal(amount)
+
+
+SD = "Dataset SmartDoc-QA/Captured_Images/Samsung_phone/Images/"
+
+
+def test_smartdoc_names_give_receipt_and_capture_conditions():
+    cond = bench.smartdoc_condition(SD + "M_Img_Android_D21_L2_r35_a0_b0_Mb2.jpg")
+    assert (cond["doc"], cond["phone"], cond["series"]) == (21, "samsung", "M")
+    assert (cond["light"], cond["angle"], cond["blur"]) == (2, "a0_b0", "Mb2")
+    single = bench.smartdoc_condition(SD + "S_Img_Android_D21_L5_r35_a0_b0.jpg")
+    assert single["series"] == "S" and single["light"] == 5
+    nokia = "Dataset SmartDoc-QA/Captured_Images/Nokia_phone/Images/M_Img_WP_D30_L5_r35_a0_b0.jpg"
+    assert bench.smartdoc_condition(nokia)["blur"] == "none"
+    assert bench.smartdoc_condition(nokia)["phone"] == "nokia"
+    assert bench.smartdoc_condition(SD + "M_Img_Android_D10_L2_r35_a0_b0.jpg") is None  # a letter
+    scan = bench.smartdoc_condition("Dataset SmartDoc-QA/Original_documents/page_26.jpg")
+    assert (scan["doc"], scan["phone"], scan["light"], scan["blur"]) == (26, "scan", None, "scan")
+
+
+def test_smartdoc_selection_keeps_the_planned_grid():
+    def pick(rest):
+        return bench.smartdoc_selected(bench.smartdoc_condition(SD + f"M_Img_Android_D21_{rest}"))
+
+    assert pick("L1_r35_a0_b0.jpg") and pick("L5_r35_a0_b0.jpg")  # no blur, every light
+    assert pick("L3_r35_a0_b0_Ob2.jpg") and not pick("L5_r35_a0_b0_Ob2.jpg")
+    assert pick("L2_r35_a0_b0_Ob4.jpg") and not pick("L3_r35_a0_b0_Ob4.jpg")  # all blur at L2
+    assert not pick("L2_r35_a-10_b5.jpg")  # straight-on only
+    nokia = (
+        "Dataset SmartDoc-QA/Captured_Images/Nokia_phone/Images/M_Img_WP_D21_L4_r35_a0_b0_Ob940.jpg"
+    )
+    assert bench.smartdoc_selected(bench.smartdoc_condition(nokia))
+
+
+def test_smartdoc_fetch_writes_selected_photos_with_labels(tmp_path):
+    import zipfile
+
+    archive = tmp_path / "smartdoc.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr(SD + "M_Img_Android_D26_L2_r35_a0_b0_Mb2.jpg", b"blurred")
+        zf.writestr(SD + "M_Img_Android_D26_L2_r35_a0_b0_Mb2.jpg.dup", b"ignored")
+        zf.writestr(SD + "M_Img_Android_D26_L2_r35_a-10_b5.jpg", b"tilted, not selected")
+        zf.writestr(SD + "M_Img_Android_D05_L2_r35_a0_b0.jpg", b"a letter")
+        zf.writestr("Dataset SmartDoc-QA/Original_documents/page_26.jpg", b"scan")
+    out = tmp_path / "out"
+    with zipfile.ZipFile(archive) as zf:
+        assert bench.fetch_smartdoc(zf, out) == 2
+    labels = bench.load_labels(out)
+    assert [lab["image"] for lab in labels] == [
+        "smartdoc_D26_samsung_M_L2_a0_b0_Mb2.jpg",
+        "smartdoc_D26_scan.jpg",
+    ]
+    assert labels[0]["total"] == "26.73" and labels[0]["date"] == "02/05/2015"
+    assert labels[0]["condition"]["blur"] == "Mb2"
+    assert (out / "smartdoc_D26_scan.jpg").read_bytes() == b"scan"
+
+
+def test_scores_are_broken_down_by_blur():
+    rows = [
+        {
+            "id": "a",
+            "dataset": "smartdoc",
+            "truth": {"total": "9.41"},
+            "condition": {"blur": "none"},
+            "read": {"two reads": {"total": "9.41"}},
+        },
+        {
+            "id": "b",
+            "dataset": "smartdoc",
+            "truth": {"total": "9.41"},
+            "condition": {"blur": "Ob4"},
+            "read": {"two reads": {"total": None}},
+        },
+    ]
+    by = bench.score_by_blur(rows, {"smartdoc": ""})
+    assert list(by) == ["none", "Ob4"]
+    assert by["none"]["two reads"]["total"]["accuracy"]["k"] == 1
+    assert by["Ob4"]["two reads"]["total"]["given"]["k"] == 0
+
+
+class _RangeServer:
+    """Serves a byte string by range, counting requests, like a remote zip."""
+
+    def __init__(self, data):
+        self.data, self.requests = data, 0
+
+    def __call__(self, start, end):
+        self.requests += 1
+        return self.data[start : end + 1]
+
+
+@pytest.mark.parametrize(
+    "method", [__import__("zipfile").ZIP_STORED, __import__("zipfile").ZIP_DEFLATED]
+)
+def test_remote_zip_reads_each_member_in_one_request(method):
+    import io
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=method) as zf:
+        zf.writestr("a/one.jpg", b"first photo " * 500)
+        zf.writestr("a/two.jpg", b"second photo " * 700)
+    server = _RangeServer(buf.getvalue())
+    with zipfile.ZipFile(io.BytesIO(buf.getvalue())) as local:
+        remote = bench.RemoteZip(local.infolist(), server)
+    assert remote.namelist() == ["a/one.jpg", "a/two.jpg"]
+    assert remote.read("a/two.jpg") == b"second photo " * 700
+    assert server.requests == 1
+
+
+def test_remote_zip_refuses_corrupt_bytes():
+    import io
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("x.jpg", b"photo bytes")
+    data = bytearray(buf.getvalue())
+    data[data.index(b"photo")] ^= 1
+    with zipfile.ZipFile(io.BytesIO(buf.getvalue())) as local:
+        remote = bench.RemoteZip(local.infolist(), _RangeServer(bytes(data)))
+    with pytest.raises(ValueError, match="CRC"):
+        remote.read("x.jpg")
+
+
+def test_range_get_retries_dropped_and_short_responses(monkeypatch):
+    import http.client
+    import io
+
+    answers = [http.client.IncompleteRead(b"par"), b"shor", b"0123456789"]
+    asked = []
+    agents = []
+
+    class Response(io.BytesIO):
+        headers = {"Content-Length": "100"}
+
+    def fake_urlopen(request, timeout):
+        asked.append(request.get_header("Range"))
+        agents.append(request.get_header("User-agent"))
+        if request.get_method() == "HEAD":
+            return Response(b"")
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return Response(answer)
+
+    monkeypatch.setattr(bench.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(bench.time, "sleep", lambda s: None)
+    remote = bench._HttpRange("https://example.invalid/archive.zip")
+    assert remote.size == 100
+    assert (
+        all(r.startswith("bytes=") for r in asked[1:])
+        and agents
+        and all(x.startswith("daava-darpan") for x in agents)
+    )
+    assert remote.get(10, 19) == b"0123456789"
+    assert asked[1:] == ["bytes=10-19"] * 3
+    answers[:] = [b"x"] * 4
+    with pytest.raises(OSError, match="failed 4 times"):
+        remote.get(10, 19)
