@@ -26,6 +26,7 @@ command ([Running Patram](#running-patram)).
 | A hospital software firm's published sample summary | 4 of 4 flags real; 3 of 3 signature answers right |
 | 30 synthetic claim packs, each also as a photo copy | 33 of 33 planted issues on both copies; 0 of 10 clean packs flagged |
 | Speed and cost | 27.4 s a page, $4.00 per 1,000 pages, about ₹2 a hospital stay |
+| Quantisation, 95 CORD receipts | 4-bit 93.7%, 8-bit 94.7%, 16-bit 96.8% of totals right; 4-bit is fastest and cheapest |
 
 2,312 Patram 1.5 answers are recorded in [`runs/`](runs), 1,880 of them on public or published
 documents made by others, over 10.9 GPU-hours on a T4.
@@ -150,6 +151,23 @@ words and were not changed for French receipts.
 At $0.526 an hour for one T4 (AWS g4dn.xlarge on demand, as listed on instances.vantage.sh on
 25 Dec 2026), 27.4 s a claim page is about $4.00 per 1,000 pages, roughly two rupees for a
 five-page hospital stay. Kaggle's free T4 quota covers about 3,900 pages a week.
+
+### Quantisation
+
+The same 95 CORD receipts, the same two prompts, loaded three ways on Kaggle T4s:
+
+| Weights | Totals right, two reads | Right when a total is given | Seconds per receipt | Weights in GPU memory | Peak GPU memory | GPUs | Cost per 1,000 receipts |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| nf4, 4-bit | 89 of 95 (93.7%; 86.9–97.1%) | 89 of 91 (97.8%) | 20.85 | not recorded | not recorded | 1 | $3.05 |
+| int8, 8-bit | 90 of 95 (94.7%; 88.3–97.7%) | 90 of 93 (96.8%) | 33.73 | 8.42 GiB | 10.51 GiB | 1 | $4.93 |
+| fp16, 16-bit | 92 of 95 (96.8%; 91.1–98.9%) | 92 of 93 (98.9%) | 24.70 | 14.46 GiB | 16.91 GiB | 2 | $7.22 |
+
+The intervals overlap: on 95 receipts, 4-bit weights cost at most a few totals. fp16 does not
+fit on one 16 GB T4 and needs both; int8 fits on one but was the slowest of the three. nf4 is the cheapest and fits one card, so the checker uses it.
+Cost is seconds per receipt at $0.526 per T4-hour, times two for fp16. The nf4 run predates the
+memory columns. Results: [`runs/receipts-int8`](runs/receipts-int8),
+[`runs/receipts-fp16`](runs/receipts-fp16); the nf4 row is
+[`runs/receipts-nf4/results/cord`](runs/receipts-nf4/results/cord/metrics.md).
 
 ## Layout
 
