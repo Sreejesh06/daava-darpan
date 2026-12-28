@@ -526,6 +526,62 @@ def score(rows: list[dict[str, Any]], thousands: dict[str, str]) -> dict[str, An
     return out
 
 
+def agreement_signal(rows: list[dict[str, Any]], thousands: dict[str, str]) -> dict[str, Any]:
+    """How often values are right when the two reads agree, and each read when they disagree.
+
+    Only receipts where both reads gave a value count; a missing value is abstention, not a vote.
+    """
+    out: dict[str, Any] = {}
+    for field in FIELD_NAMES:
+        agree = [0, 0]
+        dis_a = [0, 0]
+        dis_b = [0, 0]
+        for row in rows:
+            truth = row["truth"].get(field)
+            reads = row["read"]
+            if truth is None or "read A" not in reads or "read B" not in reads:
+                continue
+            sep = thousands[row["dataset"]]
+            want = field_key(field, truth, sep)
+            a = field_key(field, reads["read A"].get(field), sep)
+            b = field_key(field, reads["read B"].get(field), sep)
+            if a is None or b is None:
+                continue
+            if a == b:
+                agree[0] += a == want
+                agree[1] += 1
+            else:
+                dis_a[0] += a == want
+                dis_b[0] += b == want
+                dis_a[1] += 1
+                dis_b[1] += 1
+        if agree[1] or dis_a[1]:
+            out[field] = {
+                "agree": _rate(*agree),
+                "disagree_read_a": _rate(*dis_a),
+                "disagree_read_b": _rate(*dis_b),
+            }
+    return out
+
+
+def format_agreement(signal: dict[str, Any]) -> str:
+    """Markdown table for agreement_signal."""
+
+    def cell(rate: dict[str, Any]) -> str:
+        if not rate["n"]:
+            return "n/a"
+        return f"{rate['k']} of {rate['n']} ({100 * rate['value']:.1f}%)"
+
+    lines = [
+        "| Field | Right when both reads agree | Disagree: read A right | Disagree: read B right |",
+        "| --- | --- | --- | --- |",
+    ]
+    for field, s in signal.items():
+        row = (cell(s["agree"]), cell(s["disagree_read_a"]), cell(s["disagree_read_b"]))
+        lines.append(f"| {field} | " + " | ".join(row) + " |")
+    return "\n".join(lines)
+
+
 def score_by_blur(rows: list[dict[str, Any]], thousands: dict[str, str]) -> dict[str, Any]:
     """score() for each blur level of the photographed receipts, in BLUR_ORDER."""
     levels = {row["condition"]["blur"] for row in rows if row.get("condition")}
@@ -649,7 +705,24 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--quant", default="nf4")
     r.add_argument("--label", default="Receipt benchmark")
     r.add_argument("--out", type=Path, required=True)
+    g = sub.add_parser("agreement", help="accuracy when the two reads agree or disagree")
+    g.add_argument("results", type=Path, nargs="+", help="receipts.jsonl written by run")
+    g.add_argument("--blur", help="only photos at this blur level, e.g. none")
     args = parser.parse_args(argv)
+
+    if args.command == "agreement":
+        rows = [
+            json.loads(line)
+            for path in args.results
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if line
+        ]
+        if args.blur is not None:
+            rows = [r for r in rows if (r.get("condition") or {}).get("blur") == args.blur]
+        print(
+            format_agreement(agreement_signal(rows, {n: s.thousands for n, s in SOURCES.items()}))
+        )
+        return 0
 
     if args.command == "fetch":
         count = fetch(args.dataset, args.out)

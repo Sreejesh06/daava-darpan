@@ -90,6 +90,26 @@ agree halves the wrong totals that get through and sends 10 more receipts to a p
 catch a digit both reads misread the same way, which is what 8 of its 12 accepted mistakes
 are. Seconds per receipt: 23.6 for Patram, 1.1 for Tesseract.
 
+### Agreement as a confidence signal
+
+The gate treats agreement between the two prompts as evidence that a value is right, in the
+spirit of selective prediction (answer only when confident) and self-consistency (trust answers
+that independent attempts share). On public documents that holds:
+
+| Set | Total right when both reads agree | When they disagree, read A right |
+| --- | --- | --- |
+| 442 scanned receipts (SROIE, CORD) | 424 of 431 (98.4%) | 3 of 10 (30.0%) |
+| 160 sharp phone photos (SmartDoc-QA) | 117 of 133 (88.0%) | 1 of 18 (5.6%) |
+
+Disagreement is where the errors are, so those values go to a person. Recompute from the
+recorded results:
+
+```
+uv run python -m daava_darpan.bench agreement runs/receipts-nf4/results/receipts/receipts.jsonl
+uv run python -m daava_darpan.bench agreement \
+  runs/heldout-nf4/results/as-run/smartdoc/receipts.jsonl --blur none
+```
+
 ### Held-out documents
 
 Three sets that no rule or prompt was written against, read on a Kaggle T4. Run, raw answers
