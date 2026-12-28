@@ -1,0 +1,150 @@
+{
+  "label": "Receipts: Patram 1.5 int8 against Tesseract (code da1a80a)",
+  "datasets": {
+    "cord": {
+      "repo": "naver-clova-ix/cord-v2",
+      "revision": "7f0115a4b758a71d6473b8d085751692da2fef98",
+      "split": "test",
+      "licence": "CC BY 4.0"
+    }
+  },
+  "receipts": 100,
+  "scores": {
+    "two reads": {
+      "total": {
+        "accuracy": {
+          "value": 0.9473684210526315,
+          "k": 90,
+          "n": 95,
+          "ci": [
+            0.8827,
+            0.9773
+          ]
+        },
+        "given": {
+          "value": 0.9789473684210527,
+          "k": 93,
+          "n": 95,
+          "ci": [
+            0.9265,
+            0.9942
+          ]
+        },
+        "accuracy_when_given": {
+          "value": 0.967741935483871,
+          "k": 90,
+          "n": 93,
+          "ci": [
+            0.9094,
+            0.989
+          ]
+        }
+      }
+    },
+    "read A": {
+      "total": {
+        "accuracy": {
+          "value": 0.9473684210526315,
+          "k": 90,
+          "n": 95,
+          "ci": [
+            0.8827,
+            0.9773
+          ]
+        },
+        "given": {
+          "value": 0.9789473684210527,
+          "k": 93,
+          "n": 95,
+          "ci": [
+            0.9265,
+            0.9942
+          ]
+        },
+        "accuracy_when_given": {
+          "value": 0.967741935483871,
+          "k": 90,
+          "n": 93,
+          "ci": [
+            0.9094,
+            0.989
+          ]
+        }
+      }
+    },
+    "read B": {
+      "total": {
+        "accuracy": {
+          "value": 0.968421052631579,
+          "k": 92,
+          "n": 95,
+          "ci": [
+            0.9112,
+            0.9892
+          ]
+        },
+        "given": {
+          "value": 1.0,
+          "k": 95,
+          "n": 95,
+          "ci": [
+            0.9611,
+            1.0
+          ]
+        },
+        "accuracy_when_given": {
+          "value": 0.968421052631579,
+          "k": 92,
+          "n": 95,
+          "ci": [
+            0.9112,
+            0.9892
+          ]
+        }
+      }
+    },
+    "Tesseract": {
+      "total": {
+        "accuracy": {
+          "value": 0.11578947368421053,
+          "k": 11,
+          "n": 95,
+          "ci": [
+            0.0659,
+            0.1955
+          ]
+        },
+        "given": {
+          "value": 0.22105263157894736,
+          "k": 21,
+          "n": 95,
+          "ci": [
+            0.1494,
+            0.3144
+          ]
+        },
+        "accuracy_when_given": {
+          "value": 0.5238095238095238,
+          "k": 11,
+          "n": 21,
+          "ci": [
+            0.3237,
+            0.7166
+          ]
+        }
+      }
+    }
+  },
+  "by_blur": {},
+  "seconds_per_receipt": {
+    "Tesseract": 1.01,
+    "two reads": 33.73
+  },
+  "model": {
+    "quant": "int8",
+    "load_seconds": 39.7,
+    "weight_gib": 8.42,
+    "peak_gib": 10.51,
+    "gpus": 2
+  }
+}
