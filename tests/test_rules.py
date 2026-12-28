@@ -8,6 +8,7 @@ import pytest
 
 from daava_darpan.pipeline import check_pack
 from daava_darpan.policy import POLICY_DIR, load_policy
+from daava_darpan.quality import check_retake
 from daava_darpan.rules import ALL_RULES
 from daava_darpan.rules.bill import (
     check_bill_total,
@@ -90,6 +91,7 @@ def test_all_rules_contains_every_rule() -> None:
         check_missing_stamp,
         check_missing_signature,
         check_unreadable,
+        check_retake,
     ]
     assert ALL_RULES == expected
 
@@ -127,7 +129,11 @@ def test_check_pack_runs_every_rule_and_produces_all_flag_kinds() -> None:
     flags = check_pack([summary, bill], _policy())
     _assert_reason_concise(flags)
     # A same-day stay in the first 30 days of cover is tested on its own below.
-    assert {f.kind for f in flags} == set(FlagKind) - {FlagKind.INITIAL_WAIT, FlagKind.SHORT_STAY}
+    assert {f.kind for f in flags} == set(FlagKind) - {
+        FlagKind.INITIAL_WAIT,
+        FlagKind.SHORT_STAY,
+        FlagKind.RETAKE_PHOTO,
+    }
 
 
 # --- history.py: PED_PHRASE ---
@@ -1006,7 +1012,10 @@ def test_disagreeing_bill_admission_date_only_asks_for_a_check() -> None:
         kind=DocKind.BILL,
         fields={"admission_date": _review("11/06/2024", "b1")},
     )
-    flags = check_pack([summary, bill], _policy())
+    # These one-field pages have nothing accepted, so each also gets a retake card.
+    flags = [
+        f for f in check_pack([summary, bill], _policy()) if f.kind is not FlagKind.RETAKE_PHOTO
+    ]
     assert [f.kind for f in flags] == [FlagKind.UNREADABLE]
     assert (flags[0].page_id, flags[0].field) == ("b1", "admission_date")
 
@@ -1035,7 +1044,10 @@ def test_review_values_never_drive_actionable_flags() -> None:
         kind=DocKind.PRESCRIPTION,
         fields={"prescription_date": _review("01/01/2020", "rx1")},
     )
-    flags = check_pack([summary, bill, rx], _policy())
+    # Pages with nothing accepted also get a retake card; this test is about the rest.
+    flags = [
+        f for f in check_pack([summary, bill, rx], _policy()) if f.kind is not FlagKind.RETAKE_PHOTO
+    ]
     assert {f.kind for f in flags} == {FlagKind.UNREADABLE}
     keys = [(f.page_id, f.field) for f in flags]
     assert len(keys) == len(set(keys))  # one please-check flag per field

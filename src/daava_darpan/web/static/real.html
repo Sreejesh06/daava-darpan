@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Real documents · Daava-Darpan</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..600&family=Geist+Mono:wght@400;500&family=Hanken+Grotesk:wght@400;500;600&family=Newsreader:ital,opsz,wght@1,6..72,400&display=swap">
+<link rel="stylesheet" href="/static/css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="page">
+  <div class="sky" data-sky style="height:220px"></div>
+  <header class="wrap site-head">
+    <a class="brand" href="/" aria-label="Daava-Darpan home"><span data-icon="mirror"></span>Daava-Darpan</a>
+    <nav class="nav" aria-label="Main">
+      <a href="/check">Check papers</a>
+      <a href="/real" aria-current="page">Real documents</a>
+      <a href="/how">How it reads</a>
+      <a href="/sources" class="hide-sm">Sources</a>
+    </nav>
+  </header>
+
+  <main id="main" class="wrap">
+    <section class="hero" style="padding-top:64px">
+      <p class="label">Real documents</p>
+      <h1 class="display" style="font-size:clamp(34px,5.4vw,52px)">Patram 1.5 reading pages <em>nobody here made.</em></h1>
+      <p class="lead">Public shop receipts and real phone photos, with what each of Patram's two reads said, what Daava-Darpan kept, and the true total. These are recorded reads from the runs in the repository, shown as they came, including the misses.</p>
+    </section>
+    <div class="real-legend small">
+      <span class="ok">Kept: both reads agree</span>
+      <span class="check">To check: the reads disagree, a person looks</span>
+      <span class="ask">Shared mistake: both reads misread the same way</span>
+      <span class="look">Retake: nothing on the photo read, so it is sent back</span>
+    </div>
+    <div class="real-grid" id="real-grid" aria-live="polite"><p class="small">Loading…</p></div>
+    <div class="prose" style="margin-top:40px">
+      <p>Across all 442 public receipts, Patram kept a total for 431 and 424 of those were right (98.4%); Tesseract OCR with keyword rules got 28.5% right. On 160 sharp real phone photos it read 73% of totals right. Numbers and replay commands are in the <a href="https://github.com/Sreejesh06/daava-darpan" rel="noopener">repository</a>.</p>
+    </div>
+
+    <footer class="site-foot">
+      <div class="foot-cols">
+        <div><h4>Reads with</h4><p>Patram 1.5 by BharatGen<br>Rules in plain Python</p></div>
+        <div><h4>Made for</h4><p>Families at the discharge counter<br>and the desks that file for them</p></div>
+        <div><h4>Find it</h4><p><a href="/check">Check papers</a> · <a href="/sources">Sources</a><br><a href="https://github.com/Sreejesh06/daava-darpan" rel="noopener">GitHub ↗</a></p></div>
+      </div>
+      <p class="fine">Documents on this page are public: CORD v2 (Park et al., 2019) and SmartDoc-QA (Nayef et al., 2015), both CC BY 4.0. Sample families elsewhere are synthetic. This is a list of questions to ask, not legal or medical advice.</p>
+    </footer>
+  </main>
+  <div class="ground" data-ground></div>
+</div>
+<script src="/static/js/pixel.js" defer></script>
+<script>
+(async () => {
+  const grid = document.getElementById("real-grid");
+  const label = {agree_right: ["ok", "Kept, right"], agree_wrong: ["ask", "Shared mistake"],
+                 disagree: ["check", "To check by eye"], none: ["info", "Could not read"]};
+  const esc = (s) => String(s ?? "—").replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  try {
+    const data = await (await fetch("/static/real/real.json")).json();
+    grid.innerHTML = data.items.map((it) => {
+      const [tone, text] = it.retake ? ["look", "Nothing read: retake asked"] : label[it.outcome];
+      const where = it.dataset === "cord" ? "Scanned receipt" : (it.condition === "none" ? "Phone photo, sharp" : "Phone photo, blurred");
+      return `<figure class="real-card paper">
+        <img src="${esc(it.image)}" alt="${esc(where)} from ${esc(it.credit)}" loading="lazy">
+        <figcaption>
+          <p class="small">${esc(where)}</p>
+          <p class="real-verdict ${tone}">${text}</p>
+          <table class="real-reads small num"><tbody>
+            <tr><th>Read A</th><td>${esc(it.read_a)}</td></tr>
+            <tr><th>Read B</th><td>${esc(it.read_b)}</td></tr>
+            <tr><th>Kept</th><td>${it.retake ? "photo sent back" : esc(it.kept)}</td></tr>
+            <tr><th>True total</th><td>${esc(it.truth)}</td></tr>
+            <tr><th>Tesseract</th><td>${esc(it.tesseract)}</td></tr>
+          </tbody></table>
+          <p class="fine" style="margin-top:8px">${esc(it.credit)}</p>
+        </figcaption></figure>`;
+    }).join("");
+  } catch (e) {
+    grid.innerHTML = '<p class="small">Could not load the examples.</p>';
+  }
+})();
+</script>
+
+</body>
+</html>

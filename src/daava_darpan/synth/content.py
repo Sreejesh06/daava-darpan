@@ -138,7 +138,13 @@ STANDARD = Wording(
 PLANTABLE_KINDS: tuple[FlagKind, ...] = tuple(
     kind
     for kind in FlagKind
-    if kind not in (FlagKind.UNREADABLE, FlagKind.INITIAL_WAIT, FlagKind.SHORT_STAY)
+    if kind
+    not in (
+        FlagKind.UNREADABLE,
+        FlagKind.INITIAL_WAIT,
+        FlagKind.SHORT_STAY,
+        FlagKind.RETAKE_PHOTO,
+    )
 )
 
 

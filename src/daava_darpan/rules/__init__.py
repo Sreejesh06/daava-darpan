@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from ..quality import check_retake
 from ..schema import Flag, PageReading, Policy
 from .bill import check_bill_total, check_investigation_only, check_room_rent
 from .dates import check_date_mismatch, check_initial_wait, check_short_stay
@@ -33,4 +34,5 @@ ALL_RULES: list[Rule] = [
     check_missing_stamp,
     check_missing_signature,
     check_unreadable,
+    check_retake,
 ]
