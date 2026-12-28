@@ -361,7 +361,9 @@ python -m daava_darpan.check --live --quant nf4 \
 - The signature is judged by one question, not two reads; it was right on 104 of 104 synthetic
   pages, but a single read has no second read to disagree with.
 - Simulated photos are milder than real phone photos. On real phone photos of receipts, blur
-  makes values unreliable, and the app does not yet detect blur and ask for a retake.
+  makes values unreliable. A page with nothing that passes both reads is sent back for a
+  retake, but a blurred photo where both reads agree on a wrong value is not caught (70 of 300
+  blurred receipt photos).
 - The stamp check asks for a stamp on every summary and bill page; a bill stamped only on its
   last page draws a flag on its other pages.
 - The policy's sum insured is assumed unchanged since inception; increases and ported
@@ -369,8 +371,9 @@ python -m daava_darpan.check --live --quant nf4 \
   of the first policy.
 - Policy files may set a pre-existing disease wait of up to 48 months, as older schedules can
   carry; newer ones cap it at 36.
-- Specified-disease waits (standard exclusion Excl02) and the 30-day initial wait (Excl03) are
-  not checked.
+- Specified-disease waits (standard exclusion Excl02) are not checked. The 30-day initial wait
+  (Excl03) is checked from the admission date and the cover start; an accident is recognised
+  only from words in the diagnosis.
 - When the admission date cannot be read, cover length is taken as at least the time from first
   inception to the current policy's start date.
 - The look-back window that makes an illness pre-existing is not modelled; anything that began
