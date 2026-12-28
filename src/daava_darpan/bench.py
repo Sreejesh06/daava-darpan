@@ -45,6 +45,7 @@ from typing import Any
 from .evaluate import _wilson
 from .normalize import normalize_date
 from .schema import FIELDS, DocKind
+from .speed import format_model_facts, model_facts
 
 # Downloads name the client: some servers refuse Python's default user agent.
 USER_AGENT = "daava-darpan (+https://github.com/Sreejesh06/daava-darpan)"
@@ -655,7 +656,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{args.dataset}: {count} receipts in {args.out}")
         return 0
 
-    backend = store = None
+    backend = store = patram = None
     if args.recordings is not None:
         from .reader import RecordingBackend, RecordingStore, ReplayBackend
 
@@ -663,7 +664,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.live:
             from .reader import PatramBackend
 
-            backend = RecordingBackend(PatramBackend(quant=args.quant), store)
+            patram = PatramBackend(quant=args.quant)
+            backend = RecordingBackend(patram, store)
         else:
             backend = ReplayBackend(store)
     tesseract = TesseractCache(args.tesseract_text) if args.tesseract_text else None
@@ -691,12 +693,19 @@ def main(argv: list[str] | None = None) -> int:
         "by_blur": score_by_blur(rows, {name: s.thousands for name, s in SOURCES.items()}),
         "seconds_per_receipt": speed,
     }
+    table_extra = ""
+    if patram is not None:
+        facts = model_facts(
+            args.quant, patram.load_seconds, patram.weight_bytes, patram.peak_bytes()
+        )
+        metrics["model"] = facts
+        table_extra = format_model_facts(facts)
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "metrics.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
     with open(args.out / "receipts.jsonl", "w", encoding="utf-8") as fh:
         for row in rows:
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
-    table = format_markdown(metrics)
+    table = format_markdown(metrics) + table_extra
     (args.out / "metrics.md").write_text(table, encoding="utf-8")
     print(table)
     return 0

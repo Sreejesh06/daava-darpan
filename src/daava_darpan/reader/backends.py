@@ -151,8 +151,14 @@ class PatramBackend:
                 " be cast to it and the page image lost (check the quantisation skip list)"
             )
         self.last_new_tokens: int | None = None
+        self.weight_bytes = int(self._model.get_memory_footprint())
         # From constructor entry (library imports included) until the model can generate.
         self.load_seconds = round(time.perf_counter() - start, 1)
+
+    def peak_bytes(self) -> list[int]:
+        """Peak memory allocated on each GPU since the model loaded."""
+        cuda = self._torch.cuda
+        return [cuda.max_memory_allocated(i) for i in range(cuda.device_count())]
 
     def generate(self, image: Path, prompt_id: str, prompt: str) -> str:
         """Run greedy decoding on the page image and return only the newly generated text."""

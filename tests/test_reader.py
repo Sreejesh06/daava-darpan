@@ -560,6 +560,9 @@ def _install_fake_patram(
         def named_modules(self) -> list[tuple[str, object]]:
             return [("", self), ("model.vision_tower.patch_embedding", patch_embedding)]
 
+        def get_memory_footprint(self) -> int:
+            return 4_500_000_000
+
         def generate(self, **kwargs: object) -> FakeTensor:
             recorded["generate_kwargs"] = kwargs
             return FakeTensor((1, 5))
@@ -627,6 +630,7 @@ def test_patram_backend_uses_float16_for_model_and_inputs(
     assert kwargs["device_map"] == {"": 0}
     assert kwargs["quantization_config"].kwargs == quantization_kwargs("nf4", "fake-fp16")
     assert backend.load_seconds >= 0
+    assert backend.weight_bytes == 4_500_000_000
     assert backend.vision_dtype == "float16"
     assert backend.last_new_tokens == 2
     assert recorded["generate_kwargs"]["max_new_tokens"] == MAX_NEW_TOKENS == 1024

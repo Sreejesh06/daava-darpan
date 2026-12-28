@@ -71,3 +71,31 @@ def format_speed(summary: dict) -> str:
     lines = ["", "| Speed | Value |", "|---|---|"]
     lines += [f"| {name} | {value} |" for name, value in rows]
     return "\n".join(lines) + "\n"
+
+
+GIB = 2**30
+
+
+def model_facts(quant: str, load_seconds: float, weight_bytes: int, peak_bytes: list[int]) -> dict:
+    """What a quantisation setting costs in memory: weights, peak use summed over GPUs."""
+    return {
+        "quant": quant,
+        "load_seconds": round(load_seconds, 1),
+        "weight_gib": round(weight_bytes / GIB, 2),
+        "peak_gib": round(sum(peak_bytes) / GIB, 2),
+        "gpus": len(peak_bytes),
+    }
+
+
+def format_model_facts(facts: dict) -> str:
+    """Markdown table rows for model_facts."""
+    rows = [
+        ("Weights", facts["quant"]),
+        ("GPUs used", facts["gpus"]),
+        ("Model load (seconds)", facts["load_seconds"]),
+        ("Weights in GPU memory (GiB)", facts["weight_gib"]),
+        ("Peak GPU memory, all GPUs (GiB)", facts["peak_gib"]),
+    ]
+    lines = ["", "| Model | Value |", "|---|---|"]
+    lines += [f"| {name} | {value} |" for name, value in rows]
+    return "\n".join(lines) + "\n"

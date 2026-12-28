@@ -71,3 +71,24 @@ def test_uneven_calls_per_page_scale_the_page_time_and_name_the_calls() -> None:
     summary = speed_summary([12.0, 12.0, 6.0], calls_per_page=2.5)
     assert summary["seconds_per_page"] == 25.0
     assert "Seconds per page (2.5 calls a page) | 25.0" in format_speed(summary)
+
+
+def test_model_facts_report_weights_and_peak_memory_in_gib() -> None:
+    from daava_darpan.speed import format_model_facts, model_facts
+
+    facts = model_facts(
+        "int8",
+        load_seconds=81.24,
+        weight_bytes=8_589_934_592,
+        peak_bytes=[6_442_450_944, 4_294_967_296],
+    )
+    assert facts == {
+        "quant": "int8",
+        "load_seconds": 81.2,
+        "weight_gib": 8.0,
+        "peak_gib": 10.0,
+        "gpus": 2,
+    }
+    table = format_model_facts(facts)
+    assert "| Weights in GPU memory (GiB) | 8.0 |" in table
+    assert "| Peak GPU memory, all GPUs (GiB) | 10.0 |" in table
