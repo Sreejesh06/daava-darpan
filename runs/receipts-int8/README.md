@@ -6,6 +6,19 @@ The 95 CORD v2 test receipts that have a total (`naver-clova-ix/cord-v2`, test, 
 Made by `notebooks/kaggle_receipt_benchmark.ipynb` with `DATASETS = ["cord"]` and
 `QUANT = "int8"` at commit `da1a80a` (Kaggle, 28 Dec 2026, 1 h 4 min).
 
-`results/cord/metrics.md` is the table the run printed, copied from the Kaggle log. The
-`Model` table gives load time and GPU memory: weights as reported by Transformers, and peak
-memory allocated by PyTorch, summed over the GPUs.
+## Files
+
+- `recordings/patram-int8.jsonl`: every raw Patram answer with its timing, keyed by image hash
+  and prompt.
+- `results/cord/`: `metrics.md` is the table, `metrics.json` the same with intervals and the
+  `model` block (load time; weights as reported by Transformers; peak memory allocated by
+  PyTorch, summed over the GPUs), `receipts.jsonl` the value each method gave for each receipt.
+
+The Tesseract text for these receipts is the same as in the nf4 run. Replay on a CPU:
+
+```
+uv run python -m daava_darpan.bench fetch --dataset cord --out bench/cord
+uv run python -m daava_darpan.bench run --data bench/cord --quant int8 \
+  --recordings runs/receipts-int8/recordings/patram-int8.jsonl \
+  --tesseract-text runs/receipts-nf4/recordings/tesseract.jsonl --out results
+```
