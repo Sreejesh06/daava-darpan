@@ -42,8 +42,10 @@ _ABSTAIN_RE = re.compile(
     r"|\b(?:writing|handwriting|text|image|photo|page|print)\b[^.]{0,20}\b(?:not clear|unclear)\b"
     r"|\bunable to (?:read|see|determine|make out)\b|\bi (?:don'?t|do not) know\b"
     # The model card's own abstention: "The document does not contain the applicant's date of
-    # birth. The field is present but blank." Not "Patient does not smoke".
-    r"|\bdoes not (?:contain|mention|show|state|include)\b"
+    # birth. The field is present but blank." Not "Patient does not smoke" or "ECG does not show
+    # ischemia": the subject must be the document itself.
+    r"|\b(?:document|page|image|photo|summary|bill|form|it)\s+does not"
+    r" (?:contain|mention|show|state|include)\b"
     r"|\b(?:is )?not (?:mentioned|stated|given|shown|present|visible|found) (?:in|on) the"
     r" (?:document|page|image|summary|bill|form)\b"
     r"|\bfield is (?:present but )?(?:blank|empty)\b",

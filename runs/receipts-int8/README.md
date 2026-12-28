@@ -22,3 +22,7 @@ uv run python -m daava_darpan.bench run --data bench/cord --quant int8 \
   --recordings runs/receipts-int8/recordings/patram-int8.jsonl \
   --tesseract-text runs/receipts-nf4/recordings/tesseract.jsonl --out results
 ```
+
+The run first wrote "GPUs used: 2": it counted both T4s on the machine, though int8 weights are
+pinned to GPU 0 and the second card held no memory. The count now includes only GPUs that held
+memory, and these two files were corrected to 1.

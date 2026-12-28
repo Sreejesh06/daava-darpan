@@ -83,7 +83,7 @@ def model_facts(quant: str, load_seconds: float, weight_bytes: int, peak_bytes: 
         "load_seconds": round(load_seconds, 1),
         "weight_gib": round(weight_bytes / GIB, 2),
         "peak_gib": round(sum(peak_bytes) / GIB, 2),
-        "gpus": len(peak_bytes),
+        "gpus": sum(1 for used in peak_bytes if used > 0),
     }
 
 

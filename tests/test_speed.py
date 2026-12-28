@@ -92,3 +92,10 @@ def test_model_facts_report_weights_and_peak_memory_in_gib() -> None:
     table = format_model_facts(facts)
     assert "| Weights in GPU memory (GiB) | 8.0 |" in table
     assert "| Peak GPU memory, all GPUs (GiB) | 10.0 |" in table
+
+
+def test_model_facts_count_only_gpus_that_held_memory() -> None:
+    from daava_darpan.speed import model_facts
+
+    facts = model_facts("int8", load_seconds=1.0, weight_bytes=1, peak_bytes=[2**30, 0])
+    assert facts["gpus"] == 1

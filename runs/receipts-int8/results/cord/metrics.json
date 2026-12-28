@@ -145,6 +145,6 @@
     "load_seconds": 39.7,
     "weight_gib": 8.42,
     "peak_gib": 10.51,
-    "gpus": 2
+    "gpus": 1
   }
 }
