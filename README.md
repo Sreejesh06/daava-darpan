@@ -20,11 +20,15 @@ command ([Running Patram](#running-patram)).
 
 | | Patram 1.5, 4-bit, one T4 GPU |
 | --- | --- |
-| Planted claim issues caught, 60 claim packs | 66 of 66, with 0 of 20 clean packs flagged |
-| Receipt totals read right, 442 public receipts (SROIE, CORD) | 95.9%, against 28.5% for Tesseract OCR with rules |
-| Held-out documents we did not make | 7 of 7 issues on a TPA's published discharge card; 4 of 4 flags real on a published sample summary |
-| Signature pages | 104 of 104 right |
+| Receipt totals read right, 442 real scanned receipts (SROIE, CORD) | 95.9%, against 28.5% for Tesseract OCR with rules |
+| Totals read right, 160 sharp real phone photos (SmartDoc-QA) | 73%, against 5 of 470 for Tesseract on all photos |
+| A TPA's published discharge card, 10 stays typed onto it | 7 of 7 issues found; 137 of 138 accepted values right |
+| A hospital software firm's published sample summary | 4 of 4 flags real; 3 of 3 signature answers right |
+| 30 synthetic claim packs, each also as a photo copy | 33 of 33 planted issues on both copies; 0 of 10 clean packs flagged |
 | Speed and cost | 27.4 s a page, $4.00 per 1,000 pages, about ₹2 a hospital stay |
+
+2,312 Patram 1.5 answers are recorded in [`runs/`](runs), 1,880 of them on public or published
+documents made by others, over 10.9 GPU-hours on a T4.
 
 **What is different.** Most claim tools in India serve insurers, or help a family after a
 rejection. Daava-Darpan checks the hospital's papers on the family's side, before discharge,
@@ -32,8 +36,9 @@ while the billing desk can still correct them. Patram 1.5 reads every page twice
 prompts and a value is kept only when both reads agree; the flags come from fixed rules, so each
 one cites the policy clause behind it.
 
-Every document stored in this repository is synthetic; the held-out tests download published
-documents at run time and keep only answer keys and results.
+The demo's sample families are synthetic. The model is also measured on public receipt scans
+and phone photos and on two published hospital forms, which the tests download at run time; the
+repository keeps their answer keys and results, not the documents.
 
 ## Results
 
@@ -277,8 +282,8 @@ python -m daava_darpan.check --live --quant nf4 \
 
 - English pages only. The model card also lists pages that mix English with another language;
   none were tested here.
-- Real hospital paper is measured only on ten stays typed onto a published discharge card and
-  one published sample summary; none were photographed.
+- Published hospital forms: a TPA's discharge card filled with ten fictional stays, and a
+  published sample summary with a fictional patient; both are read as rendered pages.
 - The signature is judged by one question, not two reads; it was right on 104 of 104 synthetic
   pages, but a single read has no second read to disagree with.
 - Simulated photos are milder than real phone photos. On real phone photos of receipts, blur
