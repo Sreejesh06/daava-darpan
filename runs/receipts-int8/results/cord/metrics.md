@@ -17,7 +17,7 @@
 | Model | Value |
 |---|---|
 | Weights | int8 |
-| GPUs used | 2 |
+| GPUs used | 1 |
 | Model load (seconds) | 39.7 |
 | Weights in GPU memory (GiB) | 8.42 |
 | Peak GPU memory, all GPUs (GiB) | 10.51 |

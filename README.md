@@ -10,26 +10,32 @@ claim: history lines that read as a long-standing condition, dates that disagree
 room rent above the policy limit, a bill with no treatment on it, and a missing signature or
 stamp on papers that claim checklists require to be signed and stamped. Each flag cites the
 policy clause that makes it matter. A field it cannot read is marked "could not
-read" and never guessed.
+read", not filled in.
 
 **Try it:** [live demo on Hugging Face](https://huggingface.co/spaces/Sreejesh06/daava-darpan)
-· [3-minute video](https://youtu.be/7WBQG6wnvwo) · every number below replays on a CPU with one
-command ([Running Patram](#running-patram)).
+· [3-minute video](https://youtu.be/7WBQG6wnvwo). The demo replays recorded reads of 30 synthetic
+families; to read your own pages, use `notebooks/check_your_papers.ipynb` on a free Kaggle T4.
+
+**Replaying the numbers.** The synthetic-pack results replay on a CPU in seconds
+([Running Patram](#running-patram)). Receipt and photo results replay after downloading the public
+sets ([`runs/receipts-nf4`](runs/receipts-nf4), [`runs/heldout-nf4`](runs/heldout-nf4)). The two
+published-form sets were re-scored from recorded answers; their images do not render byte for byte
+the same on every machine, so they do not replay from the recordings everywhere.
 
 ## At a glance
 
 | | Patram 1.5, 4-bit, one T4 GPU |
 | --- | --- |
 | Receipt totals read right, 442 real scanned receipts (SROIE, CORD) | 95.9%, against 28.5% for Tesseract OCR with rules |
-| Totals read right, 160 sharp real phone photos (SmartDoc-QA) | 73%, against 5 of 470 for Tesseract on all photos |
-| A TPA's published discharge card, 10 stays typed onto it | 7 of 7 issues found; 137 of 138 accepted values right |
-| A hospital software firm's published sample summary | 4 of 4 flags real; 3 of 3 signature answers right |
+| Totals read right, 160 sharp real phone photos (SmartDoc-QA) | 73% (117 of 160), against 0 of 160 for Tesseract |
+| A TPA's published discharge card, filled with our 10 fictional stays | 7 of 7 issues found, 1 false flag in 3 clean stays; 137 of 138 accepted values right |
+| A hospital software firm's published sample summary | 4 of 5 issues found, no false flags; 3 of 3 signature answers right |
 | 30 synthetic claim packs, each also as a photo copy | 33 of 33 planted issues on both copies; 0 of 10 clean packs flagged |
 | Speed and cost | 27.4 s a page, $4.00 per 1,000 pages, about ₹2 a hospital stay |
-| Quantisation, 95 CORD receipts | 4-bit 93.7%, 8-bit 94.7%, 16-bit 96.8% of totals right; 4-bit is fastest and cheapest |
+| Quantisation, 95 CORD receipts | 4-bit 93.7%, 8-bit 94.7%, 16-bit 96.8% of totals right, no detectable difference (McNemar p = 0.25); 4-bit is fastest and cheapest |
 
-2,312 Patram 1.5 answers are recorded in [`runs/`](runs), 1,880 of them on public or published
-documents made by others, over 10.9 GPU-hours on a T4.
+2,712 Patram 1.5 answers are recorded in [`runs/`](runs), 2,280 of them on public benchmarks and
+published forms, over 12.5 hours of generation on Kaggle T4s.
 
 **What is different.** Most claim tools in India serve insurers, or help a family after a
 rejection. Daava-Darpan checks the hospital's papers on the family's side, before discharge,
@@ -84,10 +90,14 @@ results: [`runs/receipts-nf4`](runs/receipts-nf4).
 | --- | --- | --- |
 | Patram, two reads | 95.9% (93.7% to 97.4%) | 7 of 431 (1.6%) |
 | Patram, one read (A) | 96.6% | 14 of 441 (3.2%) |
+| Patram, one read (B) | 97.3% | 12 of 442 (2.7%) |
 | Tesseract + rules | 28.5% | 129 of 255 (50.6%) |
 
 Dates on SROIE: 95.4% read right with two reads, 69.2% with Tesseract. Requiring both reads to
-agree halves the wrong totals that get through and sends 10 more receipts to a person; it cannot
+agree cuts the wrong totals that get through from 14 (read A) or 12 (read B) to 7, and sends 11
+receipts to a person. Read B alone gets more totals right (97.3%); the gate trades 6 right answers
+for 5 fewer wrong ones, because a wrong total that reaches the insurer costs more than a second
+look; it cannot
 catch a digit both reads misread the same way, which is what 8 of its 12 accepted mistakes
 are. Seconds per receipt: 23.6 for Patram, 1.1 for Tesseract.
 
@@ -97,12 +107,13 @@ The gate treats agreement between the two prompts as evidence that a value is ri
 spirit of selective prediction (answer only when confident) and self-consistency (trust answers
 that independent attempts share). On public documents that holds:
 
-| Set | Total right when both reads agree | When they disagree, read A right |
-| --- | --- | --- |
-| 442 scanned receipts (SROIE, CORD) | 424 of 431 (98.4%) | 3 of 10 (30.0%) |
-| 160 sharp phone photos (SmartDoc-QA) | 117 of 133 (88.0%) | 1 of 18 (5.6%) |
+| Set | Total right when both reads agree | When they disagree, read A right | read B right |
+| --- | --- | --- | --- |
+| 442 scanned receipts (SROIE, CORD) | 424 of 431 (98.4%) | 3 of 10 | 5 of 10 |
+| 160 sharp phone photos (SmartDoc-QA) | 117 of 133 (88.0%) | 1 of 18 | 14 of 18 |
 
-Disagreement is where the errors are, so those values go to a person. Recompute from the
+Disagreement marks values to check, not values that are always wrong: on photos read B is usually
+the right one. Neither read can tell which, so those values go to a person. Recompute from the
 recorded results:
 
 ```
@@ -131,7 +142,7 @@ line read together with its printed form label now counts. Before them, the same
 of 10 history lines on the TPA card and 3 of 5 issues on the sample. A multi-page summary's
 signature is now checked once, on its last page, which removed two extra flags on the sample.
 
-Real phone photos: 470 photos of 10 French shop receipts from SmartDoc-QA, taken with two
+Real phone photos: 460 photos plus the 10 original scans of 10 French shop receipts from SmartDoc-QA, taken with two
 phones under five lights, sharp and at several blur levels.
 
 | Receipt photos, two reads | Date: right / wrong / none | Total: right / wrong / none |
@@ -140,11 +151,12 @@ phones under five lights, sharp and at several blur levels.
 | Sharp photos, 160 | 116 / 13 / 31 | 117 / 16 / 27 |
 | Blurred photos, 300 | 68 / 44 / 188 | 74 / 70 / 156 |
 
-On sharp photos Patram reads 73% of dates and totals right; of the values it gives, 10% of
+On sharp photos Patram reads 72.5% of dates and 73% of totals right; of the values it gives, 10% of
 dates and 12% of totals are wrong. Blur takes most values away and makes the rest unreliable: of totals given on
 blurred photos, nearly half are wrong. So a blurred photo should be retaken, not read. Tesseract
-with the keyword rules read 14 dates and 5 totals right of 470; its rules look for English
-words and were not changed for French receipts.
+with the keyword rules read 14 dates and 5 totals right of 470, all 5 totals on the original
+scans and none of 160 on sharp photos; its rules look for English words and were not changed for
+French receipts, so it is a weak baseline here.
 
 ### Cost
 
@@ -162,7 +174,12 @@ The same 95 CORD receipts, the same two prompts, loaded three ways on Kaggle T4s
 | int8, 8-bit | 90 of 95 (94.7%; 88.3–97.7%) | 90 of 93 (96.8%) | 33.73 | 8.42 GiB | 10.51 GiB | 1 | $4.93 |
 | fp16, 16-bit | 92 of 95 (96.8%; 91.1–98.9%) | 92 of 93 (98.9%) | 24.70 | 14.46 GiB | 16.91 GiB | 2 | $7.22 |
 
-The intervals overlap: on 95 receipts, 4-bit weights cost at most a few totals. fp16 does not
+Paired on the same receipts, fp16 gets 3 totals right that nf4 misses and nf4 none that fp16
+misses (exact McNemar p = 0.25): no detectable difference on 95 receipts. Read B gives the same
+total on every receipt under all three; the differences come from read A. nf4 gives 91 totals with
+2 wrong, fp16 93 with 1 wrong, and the gate sends the rest to a person. One int8 call ran to the
+1,024-token cap (116.5 s); without it int8 averages 32.7 s. fp16 here is float16, not the model
+card's bfloat16, which the T4 lacks; the vision tower and output layer stay in float16 in every row. fp16 does not
 fit on one 16 GB T4 and needs both; int8 fits on one but was the slowest of the three. nf4 is the cheapest and fits one card, so the checker uses it.
 Cost is seconds per receipt at $0.526 per T4-hour, times two for fp16. The nf4 run predates the
 memory columns. Results: [`runs/receipts-int8`](runs/receipts-int8),
@@ -278,8 +295,8 @@ bootstrap that resamples whole packs for the rest.
 ### Family report
 
 ```bash
-uv run python -m daava_darpan.report --pack data/packs/pack_001 \
-  --recordings recordings/patram-nf4.jsonl --out report.html
+uv run python -m daava_darpan.report --pack runs/patram-nf4/packs/pack_001 \
+  --recordings runs/patram-nf4/recordings/patram-nf4.jsonl --out report.html
 ```
 
 One self-contained page with no scripts, readable on a phone. Flags are grouped by when the family
@@ -287,6 +304,9 @@ has to act: ask the hospital before leaving, check before filing, look at the pa
 for information. Each card shows the reason, the text it came from, the page, and the policy clause.
 
 ### Check your own papers
+
+**Use synthetic or public papers only.** Do not upload a real patient's discharge papers, bills,
+Aadhaar, PAN or bank details to a shared notebook.
 
 The quickest way: open `notebooks/check_your_papers.ipynb` on Kaggle or Colab with a free T4 GPU
 and a Hugging Face token (see its first cell). Add photos of one hospital stay, type your policy

@@ -841,3 +841,26 @@ def test_json_history_ignores_blank_string_and_non_text_values() -> None:
     for value in ("   ", 7, {"a": "b"}):
         raw = json.dumps({"past_history_lines": value})
         assert _parse_json_fields(raw, FIELDS[DocKind.DISCHARGE_SUMMARY])[1] == []
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "ECG does not show ischemia",
+        "Chest X-ray does not show consolidation",
+        "Diet does not include sugar",
+    ],
+)
+def test_clinical_does_not_wording_is_kept(line: str) -> None:
+    assert _is_readable(line)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "The document does not contain the discharge date. The field is present but blank.",
+        "This page does not mention a signature",
+    ],
+)
+def test_document_does_not_contain_is_abstention(line: str) -> None:
+    assert not _is_readable(line)

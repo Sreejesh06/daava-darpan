@@ -150,6 +150,12 @@ class PatramBackend:
                 f"vision patch embedding loaded as {self.vision_dtype}, not float16; pixels would"
                 " be cast to it and the page image lost (check the quantisation skip list)"
             )
+        # Greedy decoding: clear sampling settings the model repository's generation config
+        # carries, so generate() does not warn that they are ignored.
+        config = getattr(self._model, "generation_config", None)
+        if config is not None:
+            config.do_sample = False
+            config.temperature = config.top_p = config.top_k = None
         self.last_new_tokens: int | None = None
         self.weight_bytes = int(self._model.get_memory_footprint())
         # From constructor entry (library imports included) until the model can generate.
