@@ -12,8 +12,28 @@ stamp on papers that claim checklists require to be signed and stamped. Each fla
 policy clause that makes it matter. A field it cannot read is marked "could not
 read" and never guessed.
 
-Status: in development. Every document stored in this repository is synthetic; the held-out
-tests download published documents at run time and keep only answer keys and results.
+**Try it:** [live demo on Hugging Face](https://huggingface.co/spaces/Sreejesh06/daava-darpan)
+· [3-minute video](https://youtu.be/7WBQG6wnvwo) · every number below replays on a CPU with one
+command ([Running Patram](#running-patram)).
+
+## At a glance
+
+| | Patram 1.5, 4-bit, one T4 GPU |
+| --- | --- |
+| Planted claim issues caught, 60 claim packs | 66 of 66, with 0 of 20 clean packs flagged |
+| Receipt totals read right, 442 public receipts (SROIE, CORD) | 95.9%, against 28.5% for Tesseract OCR with rules |
+| Held-out documents we did not make | 7 of 7 issues on a TPA's published discharge card; 4 of 4 flags real on a published sample summary |
+| Signature pages | 104 of 104 right |
+| Speed and cost | 27.4 s a page, $4.00 per 1,000 pages, about ₹2 a hospital stay |
+
+**What is different.** Most claim tools in India serve insurers, or help a family after a
+rejection. Daava-Darpan checks the hospital's papers on the family's side, before discharge,
+while the billing desk can still correct them. Patram 1.5 reads every page twice with two
+prompts and a value is kept only when both reads agree; the flags come from fixed rules, so each
+one cites the policy clause behind it.
+
+Every document stored in this repository is synthetic; the held-out tests download published
+documents at run time and keep only answer keys and results.
 
 ## Results
 
@@ -253,7 +273,7 @@ python -m daava_darpan.check --live --quant nf4 \
 - `--recordings`: with `--live`, raw outputs are added here; without it, pages are replayed from
   it. Recordings match photos by their exact bytes, so a re-saved photo must be read again.
 
-### Limits
+### Scope
 
 - English pages only. The model card also lists pages that mix English with another language;
   none were tested here.
