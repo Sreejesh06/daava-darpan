@@ -104,3 +104,73 @@ def check_date_mismatch(readings: list[PageReading], policy: Policy) -> list[Fla
             )
 
     return flags
+
+
+INITIAL_WAIT_DAYS = 30
+_ACCIDENT_RE = re.compile(
+    r"\b(?:accident|rta|injur\w*|fall|fell|trauma|fracture|burn|bite)\b", re.I
+)
+
+
+def _summary_date(readings: list[PageReading], field_name: str) -> tuple[PageReading, date, str]:
+    for page in readings:
+        if page.kind is not DocKind.DISCHARGE_SUMMARY:
+            continue
+        raw = certain(page.fields.get(field_name))
+        parsed = parse_date(raw)
+        if parsed is not None and raw is not None:
+            return page, parsed, raw
+    raise LookupError(field_name)
+
+
+def check_initial_wait(readings: list[PageReading], policy: Policy) -> list[Flag]:
+    """Flag an illness admission in the first 30 days of cover (standard exclusion Excl03)."""
+    start = cover_start(policy)
+    try:
+        page, admitted, raw = _summary_date(readings, "admission_date")
+    except LookupError:
+        return []
+    if start is None or not 0 <= (admitted - start).days < INITIAL_WAIT_DAYS:
+        return []
+    diagnosis = certain(page.fields.get("diagnosis")) or ""
+    if _ACCIDENT_RE.search(diagnosis):
+        return []
+    return [
+        Flag(
+            kind=FlagKind.INITIAL_WAIT,
+            group=Group.ASK_HOSPITAL,
+            page_id=page.page_id,
+            field="admission_date",
+            evidence=f"admitted {raw}, cover from {start:%d/%m/%Y}",
+            reason=(
+                "Admission is within the first 30 days of cover, when policies pay only for"
+                " accidents (standard exclusion Excl03). If this was an accident, ask the doctor"
+                " to write so in the summary."
+            ),
+        )
+    ]
+
+
+def check_short_stay(readings: list[PageReading], policy: Policy) -> list[Flag]:
+    """Flag a discharge on the day of admission: claims usually need 24 hours in hospital."""
+    try:
+        page, admitted, adm_raw = _summary_date(readings, "admission_date")
+        _, discharged, dis_raw = _summary_date(readings, "discharge_date")
+    except LookupError:
+        return []
+    if discharged != admitted:
+        return []
+    return [
+        Flag(
+            kind=FlagKind.SHORT_STAY,
+            group=Group.ASK_HOSPITAL,
+            page_id=page.page_id,
+            field="discharge_date",
+            evidence=f"admitted and discharged {dis_raw}",
+            reason=(
+                "Admitted and discharged the same day. Unless this is a listed day-care"
+                " procedure, claims need 24 hours in hospital; ask the doctor to record the"
+                " times and why admission was needed."
+            ),
+        )
+    ]
