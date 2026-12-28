@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from ..quality import check_retake
 from ..schema import Flag, PageReading, Policy
 from .bill import check_bill_total, check_investigation_only, check_room_rent
-from .dates import check_date_mismatch
+from .dates import check_date_mismatch, check_initial_wait, check_short_stay
 from .history import (
     check_onset_before_policy,
     check_ped_phrase,
@@ -25,10 +26,13 @@ ALL_RULES: list[Rule] = [
     check_onset_before_policy,
     check_prescription_before_cover,
     check_date_mismatch,
+    check_initial_wait,
+    check_short_stay,
     check_bill_total,
     check_room_rent,
     check_investigation_only,
     check_missing_stamp,
     check_missing_signature,
     check_unreadable,
+    check_retake,
 ]

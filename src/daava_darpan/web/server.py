@@ -16,6 +16,7 @@ PAGES = {
     "/": "index.html",
     "/check": "check.html",
     "/how": "how.html",
+    "/real": "real.html",
     "/sources": "sources.html",
 }
 MAX_BODY = 110 * 1024 * 1024  # 12 photos of 8 MB, base64 encoded, with room to spare

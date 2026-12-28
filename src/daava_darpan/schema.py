@@ -101,6 +101,9 @@ class FlagKind(str, Enum):
     BILL_TOTAL_MISMATCH = "bill_total_mismatch"
     ROOM_RENT_OVER_LIMIT = "room_rent_over_limit"
     INVESTIGATION_ONLY = "investigation_only"
+    INITIAL_WAIT = "initial_wait"  # admitted in the first 30 days of cover
+    SHORT_STAY = "short_stay"  # discharged the day of admission
+    RETAKE_PHOTO = "retake_photo"  # most of the page could not be read
     UNREADABLE = "unreadable"
 
 

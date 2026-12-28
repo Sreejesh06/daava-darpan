@@ -7,10 +7,12 @@ not have to submit them. Before leaving on discharge day, the family can photogr
 discharge summary, the provisional bill and any prescriptions, and check what the hospital is
 about to send. Daava-Darpan reads the photos and flags what can lead an insurer to cut or reject a
 claim: history lines that read as a long-standing condition, dates that disagree across pages,
-room rent above the policy limit, a bill with no treatment on it, and a missing signature or
-stamp on papers that claim checklists require to be signed and stamped. Each flag cites the
-policy clause that makes it matter. A field it cannot read is marked "could not
-read", not filled in.
+room rent above the policy limit, a bill with no treatment on it, an illness admission in the
+first 30 days of cover, a same-day discharge, and a missing signature or stamp on papers that
+claim checklists require to be signed and stamped. History, room-rent, tests-only and 30-day
+flags cite the policy clause or standard exclusion that makes them matter. A field it cannot
+read is marked "could not read", not filled in, and a photo with nothing readable on it is sent
+back for a retake.
 
 **Try it:** [live demo on Hugging Face](https://huggingface.co/spaces/Sreejesh06/daava-darpan)
 · [3-minute video](https://youtu.be/7WBQG6wnvwo). The demo replays recorded reads of 30 synthetic
@@ -157,6 +159,20 @@ blurred photos, nearly half are wrong. So a blurred photo should be retaken, not
 with the keyword rules read 14 dates and 5 totals right of 470, all 5 totals on the original
 scans and none of 160 on sharp photos; its rules look for English words and were not changed for
 French receipts, so it is a weak baseline here.
+
+**Retake before reading the rest.** When nothing on a photo passes the two-read check, the report
+asks for that photo again instead of listing its gaps. On these recorded reads that asks for a
+retake on 148 of 300 blurred photos, 10 of 160 sharp ones and none of the 10 scans
+(`python -m daava_darpan.quality --results runs/heldout-nf4/results/as-run/smartdoc/receipts.jsonl`).
+It does not catch the 70 blurred photos where both reads agreed on a wrong total; that needs a
+better read, not a retake prompt. An image-only sharpness score (variance of the Laplacian) did
+not separate blurred from sharp photos here, because the receipt fills only part of the frame and
+lighting moves the score more than blur, so it is not used.
+
+**See the real documents.** The web app's [Real documents](https://huggingface.co/spaces/Sreejesh06/daava-darpan/real)
+page shows public receipts and SmartDoc phone photos with both reads, what was kept and the true
+total, including a shared mistake and a retake. Rebuild it with
+`python -m daava_darpan.web.real --cord bench/cord --smartdoc bench/smartdoc`.
 
 ### Cost
 

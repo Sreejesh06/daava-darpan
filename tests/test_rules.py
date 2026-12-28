@@ -8,13 +8,14 @@ import pytest
 
 from daava_darpan.pipeline import check_pack
 from daava_darpan.policy import POLICY_DIR, load_policy
+from daava_darpan.quality import check_retake
 from daava_darpan.rules import ALL_RULES
 from daava_darpan.rules.bill import (
     check_bill_total,
     check_investigation_only,
     check_room_rent,
 )
-from daava_darpan.rules.dates import check_date_mismatch
+from daava_darpan.rules.dates import check_date_mismatch, check_initial_wait, check_short_stay
 from daava_darpan.rules.history import (
     check_onset_before_policy,
     check_ped_phrase,
@@ -82,12 +83,15 @@ def test_all_rules_contains_every_rule() -> None:
         check_onset_before_policy,
         check_prescription_before_cover,
         check_date_mismatch,
+        check_initial_wait,
+        check_short_stay,
         check_bill_total,
         check_room_rent,
         check_investigation_only,
         check_missing_stamp,
         check_missing_signature,
         check_unreadable,
+        check_retake,
     ]
     assert ALL_RULES == expected
 
@@ -124,7 +128,12 @@ def test_check_pack_runs_every_rule_and_produces_all_flag_kinds() -> None:
 
     flags = check_pack([summary, bill], _policy())
     _assert_reason_concise(flags)
-    assert {f.kind for f in flags} == set(FlagKind)
+    # A same-day stay in the first 30 days of cover is tested on its own below.
+    assert {f.kind for f in flags} == set(FlagKind) - {
+        FlagKind.INITIAL_WAIT,
+        FlagKind.SHORT_STAY,
+        FlagKind.RETAKE_PHOTO,
+    }
 
 
 # --- history.py: PED_PHRASE ---
@@ -1003,7 +1012,10 @@ def test_disagreeing_bill_admission_date_only_asks_for_a_check() -> None:
         kind=DocKind.BILL,
         fields={"admission_date": _review("11/06/2024", "b1")},
     )
-    flags = check_pack([summary, bill], _policy())
+    # These one-field pages have nothing accepted, so each also gets a retake card.
+    flags = [
+        f for f in check_pack([summary, bill], _policy()) if f.kind is not FlagKind.RETAKE_PHOTO
+    ]
     assert [f.kind for f in flags] == [FlagKind.UNREADABLE]
     assert (flags[0].page_id, flags[0].field) == ("b1", "admission_date")
 
@@ -1032,7 +1044,10 @@ def test_review_values_never_drive_actionable_flags() -> None:
         kind=DocKind.PRESCRIPTION,
         fields={"prescription_date": _review("01/01/2020", "rx1")},
     )
-    flags = check_pack([summary, bill, rx], _policy())
+    # Pages with nothing accepted also get a retake card; this test is about the rest.
+    flags = [
+        f for f in check_pack([summary, bill, rx], _policy()) if f.kind is not FlagKind.RETAKE_PHOTO
+    ]
     assert {f.kind for f in flags} == {FlagKind.UNREADABLE}
     keys = [(f.page_id, f.field) for f in flags]
     assert len(keys) == len(set(keys))  # one please-check flag per field
@@ -1262,3 +1277,49 @@ def test_treatment_on_another_bill_page_is_not_tests_only() -> None:
     tests_only = _full_bill_page("b1", _val("16500", "b1"), [("Room", "10500"), ("CBC", "6000")])
     [flag] = check_investigation_only([tests_only], _policy())
     assert flag.page_id == "b1"
+
+
+# --- initial 30-day wait and stays under a day ---
+
+
+def _stay(adm: str, dis: str, diagnosis: str = "Viral fever") -> PageReading:
+    return PageReading(
+        page_id="s1",
+        kind=DocKind.DISCHARGE_SUMMARY,
+        fields={
+            "admission_date": _val(adm, "s1"),
+            "discharge_date": _val(dis, "s1"),
+            "diagnosis": _val(diagnosis, "s1"),
+        },
+    )
+
+
+def test_admission_in_first_30_days_of_cover_is_flagged() -> None:
+    flags = check_initial_wait([_stay("20/04/2024", "23/04/2024")], _policy())
+    assert [(f.kind, f.group, f.field) for f in flags] == [
+        (FlagKind.INITIAL_WAIT, Group.ASK_HOSPITAL, "admission_date")
+    ]
+    assert "accident" in flags[0].reason
+    _assert_reason_concise(flags)
+
+
+def test_admission_after_30_days_or_after_an_accident_is_not_flagged() -> None:
+    assert check_initial_wait([_stay("01/05/2024", "03/05/2024")], _policy()) == []
+    accident = _stay("10/04/2024", "12/04/2024", "Fracture of radius after road accident")
+    assert check_initial_wait([accident], _policy()) == []
+
+
+def test_initial_wait_needs_a_read_admission_date() -> None:
+    page = _stay("10/04/2024", "12/04/2024")
+    page.fields["admission_date"] = _abstain("s1")
+    assert check_initial_wait([page], _policy()) == []
+
+
+def test_same_day_discharge_is_flagged_and_longer_stays_are_not() -> None:
+    flags = check_short_stay([_stay("10/06/2024", "10/06/2024")], _policy())
+    assert [(f.kind, f.group, f.field) for f in flags] == [
+        (FlagKind.SHORT_STAY, Group.ASK_HOSPITAL, "discharge_date")
+    ]
+    assert "day-care" in flags[0].reason
+    _assert_reason_concise(flags)
+    assert check_short_stay([_stay("10/06/2024", "11/06/2024")], _policy()) == []

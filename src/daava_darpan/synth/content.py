@@ -133,8 +133,18 @@ STANDARD = Wording(
     old_onsets=OLD_ONSETS,
 )
 
+# The 30-day and same-day checks are tested in tests/test_rules.py; planting them would change
+# every pack's dates and so the recorded reads.
 PLANTABLE_KINDS: tuple[FlagKind, ...] = tuple(
-    kind for kind in FlagKind if kind is not FlagKind.UNREADABLE
+    kind
+    for kind in FlagKind
+    if kind
+    not in (
+        FlagKind.UNREADABLE,
+        FlagKind.INITIAL_WAIT,
+        FlagKind.SHORT_STAY,
+        FlagKind.RETAKE_PHOTO,
+    )
 )
 
 

@@ -12,6 +12,9 @@
     bill_total_mismatch: "Total vs items",
     room_rent_over_limit: "Room rent over cap",
     investigation_only: "Tests only",
+    initial_wait: "First 30 days",
+    short_stay: "Same-day stay",
+    retake_photo: "Retake photo",
   };
   const STATUS_NAMES = { accept: "Both reads agree", review: "Reads disagree", abstain: "Could not read" };
 
