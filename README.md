@@ -15,7 +15,7 @@ read is marked "could not read", not filled in, and a photo with nothing readabl
 back for a retake.
 
 **Try it:** [live demo on Hugging Face](https://huggingface.co/spaces/Sreejesh06/daava-darpan)
-· [3-minute video](https://youtu.be/7WBQG6wnvwo). The demo replays recorded reads of 30 synthetic
+· [3-minute video](https://youtu.be/-hceJIgIKhE). The demo replays recorded reads of 30 synthetic
 families; to read your own pages, use `notebooks/check_your_papers.ipynb` on a free Kaggle T4.
 
 **Replaying the numbers.** The synthetic-pack results replay on a CPU in seconds
