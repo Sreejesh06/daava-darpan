@@ -384,3 +384,50 @@ def test_range_get_retries_dropped_and_short_responses(monkeypatch):
     answers[:] = [b"x"] * 4
     with pytest.raises(OSError, match="failed 4 times"):
         remote.get(10, 19)
+
+
+def test_agreement_signal_splits_accuracy_by_whether_the_two_reads_agree() -> None:
+    from daava_darpan.bench import agreement_signal
+
+    def row(truth, a, b):
+        return {
+            "dataset": "sroie",
+            "truth": {"total": truth},
+            "read": {"read A": {"total": a}, "read B": {"total": b}},
+        }
+
+    rows = [
+        row("10.00", "10.00", "10.0"),  # agree, right (compared by value)
+        row("12.00", "13.00", "13.00"),  # agree, wrong
+        row("5.00", "5.00", "6.00"),  # disagree, A right
+        row("7.00", "8.00", "7.00"),  # disagree, B right
+        row("9.00", None, "9.00"),  # one read gave nothing: not counted
+    ]
+    out = agreement_signal(rows, {"sroie": ","})["total"]
+    assert (out["agree"]["k"], out["agree"]["n"]) == (1, 2)
+    assert (out["disagree_read_a"]["k"], out["disagree_read_a"]["n"]) == (1, 2)
+    assert (out["disagree_read_b"]["k"], out["disagree_read_b"]["n"]) == (1, 2)
+
+
+def test_agreement_cli_prints_a_table_from_recorded_results(tmp_path: Path, capsys) -> None:
+    from daava_darpan.bench import main
+
+    rows = [
+        {
+            "dataset": "sroie",
+            "condition": {"blur": "none"},
+            "truth": {"total": "4.00"},
+            "read": {"read A": {"total": "4.00"}, "read B": {"total": "4.00"}},
+        },
+        {
+            "dataset": "sroie",
+            "condition": {"blur": "Ob2"},
+            "truth": {"total": "4.00"},
+            "read": {"read A": {"total": "5.00"}, "read B": {"total": "4.00"}},
+        },
+    ]
+    path = tmp_path / "receipts.jsonl"
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    assert main(["agreement", str(path), "--blur", "none"]) == 0
+    out = capsys.readouterr().out
+    assert "| total | 1 of 1 (100.0%) | n/a | n/a |" in out
